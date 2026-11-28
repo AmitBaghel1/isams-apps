@@ -7,7 +7,7 @@ Each skill is a folder in `.agents/skills/<name>/` with a `SKILL.md` plus any re
 | `llm-instructions` | Writing or reviewing anything the model receives: system prompts, tool and MCP descriptions, parameter schemas, result envelopes, evidence formatting, error and missing-information text. Changes here need lead approval (see AGENTS.md) | Dev B, lead | Team skill |
 | `react-best-practices` | Writing, reviewing, or refactoring React/Next.js code: data fetching, server vs client components, bundle size, re-renders | Dev C | Vercel, MIT |
 | `composition-patterns` | Designing shared components: workbench turns and answer cards, the composer, Home tiles, the evidence drawer. Use it to avoid piles of boolean props | Dev C | Vercel, MIT |
-| `web-design-guidelines` | Reviewing UI for accessibility and interface quality before merge and before the demo. Works offline from `references/guidelines.md` | Dev C, lead | Vercel, MIT |
+| `web-design-guidelines` | Reviewing UI for accessibility and interface quality before merge and before the demo. Works offline from `references/command.md` | Dev C, lead | Vercel, MIT |
 | `writing` | Writing docs, READMEs, PR descriptions, the demo script, longer UI help text | Everyone | Team skill |
 | `review-agent` | Defect-first, read-only review of a branch or diff before merging | Lead | Codex system skill |
 | `tdd` | Building critical logic test-first: fee reconciliation, role scoping, lesson-plan scheduler, importer validation | Dev A, Dev B | Matt Pocock, MIT |
