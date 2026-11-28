@@ -18,8 +18,11 @@
 
 ## Product rules
 
-1. Every answer carries evidence: a document or a record.
-2. Calculations live in code; the LLM writes text. Dashboards and answers use the same functions.
+1. Every result carries evidence: the rule code and the records involved (student, set, room, period IDs).
+2. Validity is decided in code by the rules engine. The LLM only turns plain English into a structured change and explains reports; it never decides pass/fail and never invents a room, period or set. Screens, API and LLM all use the same engine functions.
+3. The curriculum lives in `config/*.yaml`. Don't edit it without the lead's approval.
+4. iSAMS is the master. The app never writes to iSAMS; it produces a change list.
+5. Dummy data only. Never load real student or staff records.
 
 ## Dependencies
 
@@ -28,8 +31,12 @@
 
 ## Backend
 
-Python 3.13 with `uv`, FastAPI, PostgreSQL 16 with pgvector, Alembic.
+Python 3.12 with `uv`, FastAPI, Supabase Postgres (local via `supabase start` in Docker). Schema changes are SQL migrations in `supabase/migrations/`, run with the Supabase CLI.
 
 * Use custom exceptions where callers need to tell failures apart.
 * Use TDD for critical features.
 * After implementing features in the backend run `ruff check` and `ty check` and fix every issue.
+
+## Frontend
+
+Next.js (App Router) with TypeScript and shadcn/ui. The frontend never decides whether a change is valid: it calls the FastAPI `/validate` endpoints.
