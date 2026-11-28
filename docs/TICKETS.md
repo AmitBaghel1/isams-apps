@@ -134,6 +134,7 @@ One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket i
   - Periods: `A-THU-P3`
   - Requests: `R0001`
 - **Demo users:** teacher demo users are linked to real teacher records.
+- **Migration:** a new migration tightens `demo_users` so every `teacher` row must have a `teacher_code`. Day 1 only blocks non-teachers from having one, because teachers don't exist until today.
 - **Commands:** `uv run python -m seed.generate` reloads everything and resets the snapshot to version 1.
 
 **Acceptance:**
@@ -356,7 +357,7 @@ One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket i
 **Scope:**
 - **Dashboard:** open requests by status, recent approvals, a seat summary and the snapshot version.
 - **Scenario buttons:** `POST /demo/scenario/{n}` sets up each of the 9 scenarios and opens the right screen.
-- **Reset:** `POST /demo/reset` restores snapshot 1 and clears requests.
+- **Reset:** `POST /demo/reset` restores snapshot 1 and clears requests. It deletes `change_requests` (the change list cascades, and audit and selection links are set to null) and restarts `change_request_seq`, so IDs start again at `R0001`.
 - **Screen states:** empty, loading and error states on every screen.
 - **UI review:** run the `web-design-guidelines` skill and fix its findings.
 - **Demo script:** `docs/DEMO_SCRIPT.md`, the click-by-click script for SLT.

@@ -1,0 +1,81 @@
+# Timetable Change Checker
+
+A demo that checks every timetable change, set move and subject choice against the 2027 High School curriculum and the live timetable before anyone approves it. It runs on dummy data only and never writes to iSAMS.
+
+**Docs:**
+- [docs/BEHAVIOUR.md](docs/BEHAVIOUR.md): how the app behaves.
+- [docs/BUILD_PLAN.md](docs/BUILD_PLAN.md): the build plan.
+- [docs/TICKETS.md](docs/TICKETS.md): the 14 day tickets.
+- [AGENTS.md](AGENTS.md): rules for coding agents.
+
+## Layout
+
+| Folder | What's in it |
+|---|---|
+| `backend/` | FastAPI rules engine (Python 3.12, `uv`) |
+| `frontend/` | Next.js + shadcn/ui web app |
+| `supabase/` | Local Supabase config and SQL migrations |
+| `config/` | Curriculum rules as YAML (from day 3) |
+| `seed/` | Dummy-school generator (from day 4) |
+
+## Run it locally
+
+**You need:** Docker Desktop and Node 24. Supabase's CLI runs through `npx`, so there's nothing else to install.
+
+**Why the API runs in Docker:** Windows Smart App Control on the dev machine blocks the unsigned compiled modules the Postgres driver needs. Running the API, its tests and its linters in a Linux container avoids that, and matches how Render will host it.
+
+### 1. Start the database
+
+```powershell
+npx supabase start
+```
+
+This starts Postgres on `localhost:54322` and applies the migrations in `supabase/migrations/`. Supabase Studio opens at http://localhost:54323.
+
+To wipe the database and re-apply every migration:
+
+```powershell
+npx supabase db reset
+```
+
+### 2. Start the API
+
+```powershell
+docker compose up -d api
+```
+
+The API runs at http://localhost:8000, with docs at http://localhost:8000/docs. Code changes in `backend/` reload automatically.
+
+### 3. Start the web app
+
+```powershell
+cd frontend; npm install; npm run dev
+```
+
+The app runs at http://localhost:3000. The header badge reads **API ok · DB ok · v1** when the API and the database are both up.
+
+## Checks
+
+These are the same checks CI runs on every push. Backend checks run in the API container:
+
+```powershell
+docker compose run --rm api uv run --no-sync python -m pytest -q
+```
+
+```powershell
+docker compose run --rm api sh -c "uv run --no-sync ruff check && uv run --no-sync ruff format --check && uv run --no-sync ty check"
+```
+
+Frontend checks:
+
+```powershell
+cd frontend; npm run lint; npm run build
+```
+
+## Adding dependencies
+
+Never edit manifests or lockfiles by hand.
+
+- **Backend:** run `uv add <package>` in `backend/`, then `docker compose build api`.
+- **Frontend:** run `npm install <package>@latest` in `frontend/`.
+- **shadcn components:** run `npx shadcn@latest add <component>`.
