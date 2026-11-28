@@ -1,0 +1,17 @@
+# Local API in Docker. Supabase runs separately via `npx supabase start`.
+name: timetable-checker
+services:
+  api:
+    build: ./backend
+    command: ["uv", "run", "--no-sync", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    ports:
+      - "8000:8000"
+    environment:
+      # Supabase's Postgres as seen from inside the container
+      DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
+      # 3001 is Next's fallback port when another app already holds 3000
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./backend:/app
