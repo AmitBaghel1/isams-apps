@@ -19,7 +19,7 @@ request ──► structured change ──► trial copy of the timetable ──
 
 ## 2. Who uses it
 
-Login is a **demo role switcher**: a dropdown in the header to pick a dummy user. There's no password. The backend reads the chosen user on every request and enforces what that role may see and do.
+Login is a **demo role switcher**: a dropdown in the header to pick a dummy user. There's no password. It's a demo mechanism for a localhost demonstration, **not production authentication**. The backend still reads the chosen user on every request and enforces what that role may see and do.
 
 | Role | Demo users | Sees | Can submit | Can approve |
 |---|---|---|---|---|
@@ -183,7 +183,7 @@ Every report also has an **Explain** button:
 - The LLM receives only the report and writes two or three plain sentences, citing the rule codes and records.
 - It may recommend only options from the engine's `suggestions`. It never invents a room, period or set.
 
-The LLM model is chosen later. All LLM calls go through one interface, `backend/app/llm/`.
+The provider is **Gemini**, and the exact model is chosen on day 13. All LLM calls go through one provider-independent interface, `backend/app/llm/`, and the API key stays in the backend. Gemini never decides validity, approves or rejects, or writes to the database.
 
 ### 5.6 Approval queue (timetabler; coordinators for selections)
 
@@ -235,6 +235,8 @@ Request lifecycle: `draft → submitted → approved | rejected`, then `approved
 ## 6. Rules: what's assumed for the demo
 
 These are all in `config/rules.yaml` or `config/curriculum_2027.yaml`. Each can be switched on or off and given a severity.
+
+> **These are assumptions, not confirmed school policy.** They're placeholders so the demo can run, and they must be confirmed before real data is used.
 
 | Topic | Demo assumption | Needs confirming by |
 |---|---|---|

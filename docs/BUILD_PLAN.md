@@ -4,7 +4,7 @@
 
 **How each module behaves:** [BEHAVIOUR.md](BEHAVIOUR.md). **Source requirements:** the Demo Project Blueprint (27 Nov 2026).
 
-**Team:** you own the curriculum rules, check the results and approve each plan. Claude Code writes the code on branches, as AGENTS.md describes.
+**Team:** you're the sole developer and decision-maker. You own the curriculum rules and approve each ticket's plan. Claude Code works one ticket at a time and commits to `main`, following the workflow in AGENTS.md.
 
 ## 1. Decisions made
 
@@ -12,9 +12,11 @@
 |---|---|
 | Backend | Python 3.12, FastAPI, dependencies managed with `uv` |
 | Database | Supabase Postgres, run locally with `supabase start` in Docker. Migrations are SQL files in `supabase/migrations/`, run by the Supabase CLI. No Alembic. |
-| Frontend | Next.js (App Router) + TypeScript + shadcn/ui |
-| Login | Demo role switcher. The backend enforces scope on every request. No Supabase Auth or row-level security in the demo. |
-| LLM | Turns plain-English requests into structured changes, and explains reports. The model is chosen later, behind one interface. |
+| Frontend | Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui |
+| Source control and CI | GitHub. CI runs on every push. Commits go directly to `main`, with no pull requests. |
+| Checks | pytest, Ruff and ty for the backend; ESLint and `next build` for the frontend |
+| Login | Demo role switcher. This is a demo mechanism, **not production authentication**. The backend enforces the selected user's role and scope on every request. No Supabase Auth in the demo. |
+| LLM | **Gemini**, behind a provider-independent interface (day 13 only). It turns plain-English requests into structured proposals and explains reports. The rules engine still decides validity. |
 | Hosting | Localhost for the build and the demo. Render (API), Vercel (web) and Supabase in the Singapore region come after the demo. |
 | Duties | Not modelled |
 | Data | Dummy data only, generated with a fixed random seed |
@@ -81,8 +83,11 @@ Two invariants from the blueprint hold:
 Each day ends with something you can click or run.
 
 - **"Done"** means you've seen it working through the UI or API on seeded data.
-- **Finishing a feature:** each feature gets its own branch. When it's done, an expert subagent reviews it against `main`, its findings are fixed, and then it's merged into `main` locally and pushed.
-- **Before each feature:** Claude describes the plan for that feature and waits for your approval.
+- **The workflow** is in AGENTS.md:
+  - Before a ticket: its plan, dependencies, assumptions and the decisions you need to make.
+  - After a ticket: tests, lint and type checks, a demo on seeded data, and a report of the actual results.
+  - Then a stop for your review.
+- **Git:** commits go directly to `main`. Branches are optional, and there are no pull requests or mandatory review agents.
 
 | Day | Milestone | Built | Done when | Scenarios |
 |---|---|---|---|---|
@@ -129,9 +134,15 @@ Hosting is never on the demo's critical path.
   - Language blocks are parallel, so language choice is a seat check only.
   - Results are capped at the top 10 by the ranking in BEHAVIOUR.md §5.3.
 - **LLM:**
+  - Gemini sits behind a provider interface in `backend/app/llm/`, and its key is a backend environment variable only.
   - Every prompt, tool description and schema needs your approval before it's used, under AGENTS.md "Never decide alone".
+  - Gemini proposes, asks and explains. It never decides validity, approves, writes to the database, or invents rooms, teachers, periods or sets.
   - The LLM sees only the user's text and their scoped record list, or a report. Its output is always checked in code.
   - The eval cases live in `backend/tests/llm_evals/` and run on demand, not in CI.
+- **Approval integrity:**
+  - The version check and the applied change run in one transaction, holding the `snapshot` row lock (`select ... for update`), so two approvals can't both apply against the same version.
+  - A failed approval rolls back completely and leaves no partial change.
+  - Every approval writes before-and-after JSON to `audit_log`.
 - **Errors:** custom exception types (`OutOfScope`, `StaleSnapshot`, `UnknownRecord`, `ParseFailed`) map to clear API errors that the UI shows as they are.
 - **Tests:**
   - Test-first for the rules, `state.apply`, placement, approval and the batch check.
@@ -154,12 +165,17 @@ These are the blueprint's endpoints plus the ones below.
 
 Every endpoint that changes something has a matching `/validate` endpoint that saves nothing.
 
-## 7. AGENTS.md and SKILLS.md
+## 7. Protected files and unconfirmed assumptions
 
-This branch also updates both files to match the decisions in section 1:
-
-- **AGENTS.md:** the blueprint stack, the Next.js frontend, the rules-engine product rules, and `config/*.yaml` and iSAMS as boundaries.
-- **SKILLS.md:** planned project skills for this app, in place of the old project's.
+- **Protected:** `config/curriculum_2027.yaml`, `config/ib_groups.yaml`, `config/languages.yaml` and `config/rules.yaml`. They're drafted on day 3 and approved by you. After that, they change only with your explicit approval.
+- **Assumptions, not school policy:** these are working assumptions for the demo and must not be presented as confirmed school policy:
+  - The IB core block: TOK 4, PE 2, study 5.
+  - Hindi as MTL-in-lieu.
+  - Set-size thresholds.
+  - Room-type requirements.
+  - Teacher-load thresholds.
+  - IB HL/SL availability and the other open curriculum points in section 8.
+- **Where they're listed:** each appears in BEHAVIOUR.md §6, with who needs to confirm it.
 
 ## 8. Still open (assumed for the demo)
 
@@ -176,4 +192,4 @@ These need answers before real data, not before the demo. Each has a demo assump
 9. **Teacher load:** limits per day and per cycle, and part-time patterns.
 10. **PDPA:** the school policy on an external app, and whether to use the Supabase Singapore region when hosted.
 11. **iSAMS exports:** the exact column formats, and how changes go back in (by hand, CSV import or API).
-12. **LLM:** which model and provider, and where the API key is kept.
+12. **LLM:** the provider is Gemini; the exact Gemini model is still to be chosen on day 13. The key is kept in a backend environment variable.

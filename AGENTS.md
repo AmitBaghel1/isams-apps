@@ -1,42 +1,108 @@
 # Agent instructions
 
+The project owner is the sole developer and decision-maker. "Approval" below means their explicit approval in chat.
+
 ## Never decide alone
 
-* Never change what the model receives without the lead's approval: prompts, tool names and descriptions, schemas, result envelopes, error or recovery text, retrieved-context format. Draft it with the `llm-instructions` skill.
-* Never change a shared contract (database schema, API shapes, evidence object, environment variables) or another owner's folder without an approved plan.
+* Never change what the model receives without the owner's approval: prompts, tool names and descriptions, schemas, result envelopes, error or recovery text, retrieved-context format. Show the exact text before using it.
+* Never change a shared contract (database schema, API shapes, evidence object, environment variables) without an approved plan.
+* The curriculum files are protected. Never modify these without explicit approval:
+  * `config/curriculum_2027.yaml`
+  * `config/ib_groups.yaml`
+  * `config/languages.yaml`
+  * `config/rules.yaml`
+* Never treat an assumption as confirmed school policy. The open assumptions are listed in [docs/BEHAVIOUR.md §6](docs/BEHAVIOUR.md) and include:
+  * The IB core block: TOK 4, PE 2, study 5.
+  * Hindi as MTL-in-lieu.
+  * Set-size thresholds, room-type requirements and teacher-load thresholds.
+  * IB HL/SL availability.
 
-## Instructions
+## Workflow
 
-* Before starting an unrelated feature, commit your work and create a new branch.
-* Never commit to `main` directly. Do the work on your branch; `main` only changes through the merge step below.
-* Describe the plan and the feature's behaviour first. Implement after approval.
-* Work on one thing at a time. "Done" means shown working through the UI or API with seeded data. If you couldn't run it, say so.
-* Keep changes focused. Don't refactor, reformat or rename outside the task.
-* No AI co-author or "generated with" lines in commits or PRs.
-* IMPORTANT: After the implementation is complete, spawn an expert subagent for reviewing the changes against the target: `main`.
-* After the feature is complete and the expert review's findings are fixed, merge the branch into `main` locally and push `main` to the remote: `git switch main`, `git pull`, `git merge --no-ff <branch>`, `git push origin main`.
+* Use [docs/TICKETS.md](docs/TICKETS.md) as the schedule. Work one ticket at a time, and implement only that ticket.
+* **Before implementing a ticket:**
+  1. Explain the intended implementation.
+  2. List its dependencies and assumptions.
+  3. Name any decision that needs the owner's approval.
+  4. Stop and wait if a business or curriculum decision is needed. Don't invent an answer.
+* **After implementing a ticket:**
+  1. Run the tests, linting and type checks.
+  2. Demonstrate the ticket on seeded data, through the UI or API.
+  3. Report the actual results, including failures.
+  4. Stop and wait for the owner's review before starting the next ticket.
+* **Done** means shown working through the UI or API with seeded data. If you couldn't run it, say so.
+* **Git:**
+  * Committing directly to `main` is fine. Branches are optional, and there are no pull requests.
+  * Push to `origin`; CI runs on every push.
+  * Don't create extra branches or Git workflow complexity.
+* Keep changes focused. Don't refactor, reformat or rename outside the task, and don't build future tickets' features early.
+* No AI co-author or "generated with" lines in commits.
 
 ## Product rules
 
-1. Every result carries evidence: the rule code and the records involved (student, set, room, period IDs).
-2. Validity is decided in code by the rules engine. The LLM only turns plain English into a structured change and explains reports; it never decides pass/fail and never invents a room, period or set. Screens, API and LLM all use the same engine functions.
-3. The curriculum lives in `config/*.yaml`. Don't edit it without the lead's approval.
-4. iSAMS is the master. The app never writes to iSAMS; it produces a change list.
-5. Dummy data only. Never load real student or staff records.
+1. **Evidence:** every result carries evidence, meaning the rule code and the records involved (student, set, room and period IDs).
+2. **Code decides validity.** The Python rules engine is the only authority on whether a change is valid. Screens, the API and the LLM all use the same engine functions.
+3. **Severity:**
+   * **Hard** violations block approval.
+   * **Soft** violations need an override reason.
+   * **Info** results never block.
+4. **The curriculum** lives in `config/*.yaml`. See the protected files above.
+5. **iSAMS:** it is the master. The app never connects to real iSAMS data and never writes to iSAMS; it produces a change list.
+6. **Data:** synthetic data only. Never load real student or staff records.
+
+## Security and data integrity
+
+* **Demo login, not real authentication.** The role switcher is a demo mechanism for a localhost demonstration, not production authentication. Don't describe it as production-grade. The backend still enforces the selected demo user's role and scope on every request.
+* **One source of truth.** `lessons` is the single source of truth for who is where and when. Student timetables are always derived from enrolments, sets and lessons, and never stored.
+* **Snapshot version:**
+  * Every applied change increments the snapshot version.
+  * Approval re-validates against the latest snapshot.
+  * The version check and the applied change happen in one transaction, and are locked so that concurrent approvals can't overwrite each other.
+* **No partial changes.** A failed transaction leaves no partial change.
+* **Audit:** every approval records before-and-after audit information.
+
+## LLM (day 13 only)
+
+* **Provider:** Gemini, called through a provider-independent interface in `backend/app/llm/` so the provider can be changed later.
+* **Timing:** don't implement it before day 13.
+* **Gemini may:**
+  * interpret plain-English requests,
+  * produce structured change proposals,
+  * ask clarifying questions,
+  * explain validation reports in plain English.
+* **Gemini must not:**
+  * decide whether a change is valid,
+  * override Python rules,
+  * approve or reject requests,
+  * modify the database,
+  * invent a room, teacher, period or set.
+* **Checking its output:** all structured output is validated in code, checked against the user's scope, and passed through the rules engine.
+* **API keys** live only in backend environment variables, never in frontend code.
+* **Approval:** every prompt, schema and tool description is shown to the owner for approval before it's used.
+
+## Scope guards
+
+* **Teacher requests** use the in-app request form (day 11). Don't add Google Forms or Google Sheets integration unless the owner approves it; a Forms/CSV import may come in a later phase.
+* **No new frameworks or services** without a clear reason and approval.
 
 ## Dependencies
 
-* Never edit package manifests or lockfiles by hand. Backend: `uv add <package>`. Frontend: `npm install <package>@latest`. Install the latest stable version.
+* Never edit package manifests or lockfiles by hand:
+  * Backend: `uv add <package>`.
+  * Frontend: `npm install <package>@latest`.
+* Install the latest stable version.
 * Add shadcn components with the CLI, for example `npx shadcn@latest add card`.
 
 ## Backend
 
-Python 3.12 with `uv`, FastAPI, Supabase Postgres (local via `supabase start` in Docker). Schema changes are SQL migrations in `supabase/migrations/`, run with the Supabase CLI.
-
-* Use custom exceptions where callers need to tell failures apart.
-* Use TDD for critical features.
-* After implementing features in the backend run `ruff check` and `ty check` and fix every issue.
+* **Stack:** Python 3.12 with `uv`, FastAPI, and Supabase Postgres, run locally with the Supabase CLI and Docker (`npx supabase start`).
+* **Migrations:** schema changes are SQL migrations in `supabase/migrations/`, not Alembic.
+* **Running it:** the API, tests and linters run in Docker (`docker compose`), because Windows Smart App Control blocks compiled Python modules on the dev machine. See the README.
+* **Exceptions:** use custom exceptions where callers need to tell failures apart.
+* **Tests:** use TDD for critical features. Tests use pytest.
+* **Checks:** after backend changes, run `ruff check`, `ruff format --check` and `ty check`, and fix every issue.
 
 ## Frontend
 
-Next.js (App Router) with TypeScript and shadcn/ui. The frontend never decides whether a change is valid: it calls the FastAPI `/validate` endpoints.
+* **Stack:** Next.js (App Router) with TypeScript, Tailwind CSS and shadcn/ui.
+* **Validity:** the frontend never decides whether a change is valid. It calls the FastAPI `/validate` endpoints.

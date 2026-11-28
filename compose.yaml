@@ -1,5 +1,6 @@
 # Local API in Docker. Supabase runs separately via `npx supabase start`.
-name: timetable-checker
+# Unique name: another local project also uses "timetable-checker".
+name: isams-timetable
 services:
   api:
     build: ./backend

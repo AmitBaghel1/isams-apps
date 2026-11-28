@@ -1,12 +1,14 @@
 # Tickets: 14 working days
 
-One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket is finished in this order:
+One ticket per day, worked one at a time. Commits go directly to `main`, with no pull requests. See AGENTS.md for the full workflow. Each ticket goes through these steps:
 
-1. **Planned.** Claude describes the plan for the ticket and waits for your approval.
+1. **Planned.** Claude explains the implementation, its dependencies and assumptions, and any decision you need to make. It waits if a business or curriculum decision is needed.
 2. **Built.** The acceptance criteria pass.
-3. **Shown working.** The ticket is shown working through the UI or API on seeded data.
-4. **Reviewed.** An expert subagent reviews it against `main`, and its findings are fixed.
-5. **Merged.** The branch is merged into `main` locally and pushed.
+3. **Checked.** Tests, linting and type checks are run.
+4. **Shown working.** The ticket is shown working through the UI or API on seeded data, and the actual results are reported.
+5. **Reviewed.** You review it before the next ticket starts.
+
+**Status:** Day 1 is completed and tested (CI green). Every other ticket is not started.
 
 **The plan and the behaviour:** [BUILD_PLAN.md](BUILD_PLAN.md) covers the plan. [BEHAVIOUR.md](BEHAVIOUR.md) covers how each module behaves. Rule codes are the blueprint's codes.
 
@@ -69,6 +71,8 @@ One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket i
 - `npm run build` passes.
 
 **Out of scope:** auth, seed data, any screen content.
+
+**Status:** completed and tested.
 
 ## Day 2: Demo users and role switcher
 
@@ -328,13 +332,18 @@ One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket i
 - Approving a red request is refused.
 - An amber approval without a reason is refused.
 - The audit log shows before and after for each approval.
+- Two concurrent approvals against the same snapshot can't both apply: the second re-validates or fails with `StaleSnapshot`.
+- A failure partway through an approval leaves the database unchanged.
 
 ## Day 13: LLM
 
 **Goal:** plain-English requests and plain-English explanations, with code still deciding everything.
 
 **Scope:**
-- **`app/llm/`:** one provider interface, with the model chosen at the start of this ticket.
+- **`app/llm/`:**
+  - One provider-independent interface, with Gemini as the first provider. The exact Gemini model is chosen at the start of this ticket.
+  - The API key lives in a backend environment variable only, never in frontend code.
+  - Gemini proposes, asks and explains. It never decides validity, approves or rejects, writes to the database, or invents a room, teacher, period or set.
 - **`POST /llm/parse`:**
   - Takes the user's text and their scoped records, and returns a structured change or a clarifying question.
   - The output is checked against a JSON schema, then validated with Pydantic, with one retry.
