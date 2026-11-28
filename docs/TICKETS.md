@@ -1,0 +1,366 @@
+# Tickets: 14 working days
+
+One ticket per day. Each ticket is one branch, named `day-NN-<slug>`. A ticket is finished in this order:
+
+1. **Planned.** Claude describes the plan for the ticket and waits for your approval.
+2. **Built.** The acceptance criteria pass.
+3. **Shown working.** The ticket is shown working through the UI or API on seeded data.
+4. **Reviewed.** An expert subagent reviews it against `main`, and its findings are fixed.
+5. **Merged.** The branch is merged into `main` locally and pushed.
+
+**The plan and the behaviour:** [BUILD_PLAN.md](BUILD_PLAN.md) covers the plan. [BEHAVIOUR.md](BEHAVIOUR.md) covers how each module behaves. Rule codes are the blueprint's codes.
+
+| Day | Ticket | Scenarios |
+|---|---|---|
+| 1 | [Skeleton: monorepo, API, web shell, local Supabase, CI](#day-1-skeleton) | — |
+| 2 | [Demo users, role switcher, scope enforcement](#day-2-demo-users-and-role-switcher) | — |
+| 3 | [Curriculum config and loader](#day-3-curriculum-config) | — |
+| 4 | [Seed generator and greedy timetabler](#day-4-seed-generator) | — |
+| 5 | [Engine core and language rules](#day-5-engine-core) | 6 |
+| 6 | [IGCSE, FC and IB selection rules](#day-6-selection-rules) | 4, 5 |
+| 7 | [Subject selection screen](#day-7-subject-selection-screen) | 4, 5, 6 |
+| 8 | [Set moves and seat board](#day-8-set-moves-and-seat-board) | 8 |
+| 9 | [New-student placement](#day-9-placement) | 7 |
+| 10 | [Timetable change rules](#day-10-timetable-change-rules) | 1, 2, 3 |
+| 11 | [Timetable viewer and change request form](#day-11-viewer-and-request-form) | 1, 2, 3 |
+| 12 | [Approval workflow, audit, change list](#day-12-approval-workflow) | 9 |
+| 13 | [Plain-English requests and Explain](#day-13-llm) | — |
+| 14 | [Dashboard, scenarios, reset, rehearsal](#day-14-demo-polish) | All |
+
+**If the schedule slips, cut in this order:**
+
+1. The Explain button (day 13).
+2. Plain-English requests for set moves and placement (day 13).
+3. `TEACHER_LOAD` and `SET_BALANCE`.
+4. Find sets from a selection (day 9).
+5. The CSV export (day 12).
+
+---
+
+## Day 1: Skeleton
+
+**Goal:** the three parts of the app start locally and talk to each other, and CI checks every push.
+
+**Scope:**
+- **Backend** (`backend/`):
+  - A `uv` project on Python 3.12, with FastAPI and uvicorn.
+  - `app/main.py` with `GET /health`. It returns `{"status": "ok", "db": "ok" | "down", "snapshot_version": <int> | null}`.
+  - `app/db.py` reads `DATABASE_URL` from the environment.
+  - Dev tools: `pytest`, `ruff` and `ty`.
+- **Database** (`supabase/`):
+  - `supabase init`.
+  - Migration `0001_schema.sql` with every table from BUILD_PLAN.md §3. That's the blueprint tables without `duties`, plus `snapshot`, `student_selections`, `demo_users` and `change_list`.
+  - Each table has its primary keys, foreign keys and check constraints for enum-like columns.
+  - The `snapshot` row starts at version 1.
+- **Frontend** (`frontend/`):
+  - Next.js App Router with TypeScript, Tailwind and shadcn/ui initialised.
+  - A shell layout with a header, a nav listing the 8 screens as placeholders, and a status badge that calls `/health`.
+- **Environment:**
+  - `.env.example` files for the backend and frontend.
+  - Local CORS from `localhost:3000` to `localhost:8000`.
+- **CI:** `.github/workflows/ci.yml` runs `ruff check`, `ty check` and `pytest` for the backend, and `npm run lint` and `npm run build` for the frontend, on every push and pull request.
+- **README:** how to start Supabase, the API and the web app locally.
+
+**Acceptance:**
+- `supabase start` and `supabase db reset` apply the migration with no errors, and every table exists.
+- `uv run uvicorn app.main:app` serves `/health` with `db: ok` and `snapshot_version: 1`.
+- `npm run dev` shows the shell, and the badge reads "API ok · DB ok · v1". With the API stopped, it reads "API down".
+- `pytest` passes, including a `/health` test. `ruff check` and `ty check` report no issues.
+- `npm run build` passes.
+
+**Out of scope:** auth, seed data, any screen content.
+
+## Day 2: Demo users and role switcher
+
+**Goal:** every request knows who is asking, and the backend enforces what they may see.
+
+**Scope:**
+- **Demo users:** seed the `demo_users` table with `timetabler`, `igcsecoord`, `ibcoord` and `teacher01` to `teacher05`. Teachers link to the teacher records arriving on day 4, so for now the link is a nullable column.
+- **Auth:**
+  - `app/auth.py` reads an `X-Demo-User` header and resolves it to a user with a role and scope.
+  - An unknown or missing user returns `401`.
+  - A custom `OutOfScope` exception maps to `403`.
+- **Endpoints:**
+  - `GET /demo/users` lists the users for the switcher.
+  - `GET /me` returns the current user and their scope.
+- **Frontend:**
+  - A role switcher dropdown in the header, remembered in local storage.
+  - `lib/api.ts` sends the header on every call.
+  - The nav shows only the screens the role may open.
+
+**Acceptance:**
+- Switching user changes the nav.
+- Calling `/me` with no header returns `401`.
+- Tests cover each role's scope and the `OutOfScope` error.
+
+## Day 3: Curriculum config
+
+**Goal:** the 2027 prospectus is data, loaded and validated at startup.
+
+**Scope:**
+- **Config files:**
+  - `config/curriculum_2027.yaml`: programmes G78, IGCSE_A, IGCSE_B, FC and IBDP. Each has its slots, components, lesson counts and option rules. It includes the IB core block (TOK 4, PE 2, study 5) **(assumed)**.
+  - `config/ib_groups.yaml`: the six groups, the HL and SL offers, ESS counting for groups 3 and 4, and ab initio as SL only.
+  - `config/languages.yaml`: the MTL list (Chinese, Malay, Tamil), the MTL-in-lieu list (Hindi **(assumed)**), the school languages, and the home languages.
+  - `config/rules.yaml`: every rule code with on/off, severity and thresholds. The thresholds are set sizes, room types and teacher load, all **(assumed)**.
+- **Loader:**
+  - `app/config.py` loads the files into Pydantic models.
+  - It fails fast with a clear error naming the file and key.
+- **Endpoint:** `GET /curriculum/{programme}`.
+
+**Acceptance:**
+- A test proves every programme totals 50 lessons.
+- A test proves a malformed YAML file fails with a readable error.
+- **You check every YAML file against the prospectus and approve it.** Agents don't edit config after this without your approval.
+
+## Day 4: Seed generator
+
+**Goal:** the same valid demo school every time.
+
+**Scope:**
+- **`seed/generate.py`,** run with a fixed random seed. It writes CSVs to `seed/output/` and loads them into Supabase.
+  - 600 students: 100 per grade, with the FC cohort of 40 in G10.
+  - About 45% SC, 15% PR and 40% International, and about 15% with an unlisted home language.
+  - 70 teachers (6 of them part-time) and 6 Home Language tutors.
+  - 50 rooms and 50 periods.
+  - About 220 sets, built from the curriculum blocks.
+  - Enrolments giving each student a valid combination. IB sets are filled to about 85%.
+- **`seed/timetabler.py`:** the greedy block timetabler. Every set in a block shares that block's periods, and teachers and rooms are assigned without clashes.
+- **Record IDs:**
+  - Students: `S0001`
+  - Teachers: `T001`
+  - Tutors: `HT01`
+  - Sets: `11ECOHL-1`
+  - Periods: `A-THU-P3`
+  - Requests: `R0001`
+- **Demo users:** teacher demo users are linked to real teacher records.
+- **Commands:** `uv run python -m seed.generate` reloads everything and resets the snapshot to version 1.
+
+**Acceptance:**
+- Two runs produce identical output.
+- Tests prove there are no room, teacher or student clashes, and that every student totals 50 lessons.
+- Every set has at least one lesson.
+
+## Day 5: Engine core
+
+**Goal:** the engine can check any change and return the standard report.
+
+**Scope:**
+- **`app/state.py`:**
+  - `State` loaded from the database: lessons, sets, enrolments, students, rooms and teachers.
+  - Derived lookups: student timetable, room booking, teacher booking.
+  - `apply(change) -> State` returns a copy.
+- **`app/rules/base.py`:**
+  - The `Violation`, `Report` and `Suggestion` types.
+  - A rule registry keyed by code and request type.
+  - Severity and on/off read from `rules.yaml`.
+- **`app/engine.py`:** `validate(state, changes) -> Report`, with the pass, warn and fail status from BEHAVIOUR.md §4.
+- **Rules:**
+  - `SEL_TOTAL_50`
+  - `SEL_ONE_LANGUAGE`
+  - `SEL_COURSE_RUNS`
+  - `LANG_MTL_SCPR`
+  - `LANG_HOME_ELIGIBLE`
+  - `LANG_FEE_FLAG`
+  - `FC_ONE_ART`
+  - `FC_SCPR_LANG_EXAM`
+- **Endpoint:** `POST /selections/validate`.
+- **Method:** built test-first, with a pass and a fail fixture for each rule.
+
+**Acceptance:**
+- Scenario 6 (an SC student with only Spanish) returns `LANG_MTL_SCPR`, hard.
+- `apply` never changes the original State.
+
+## Day 6: Selection rules
+
+**Goal:** every IGCSE and IB combination rule is in code.
+
+**Scope:**
+- **IGCSE rules** (`selection_igcse.py`):
+  - `IGCSE_PATHWAY_SCIENCE`
+  - `IGCSE_OPTION_COUNT`
+  - `IGCSE_OPT1_HUMANITY`
+  - `IGCSE_OPT_ALLOWED`
+  - `IGCSE_NO_DUPLICATE`
+- **IB rules** (`selection_ib.py`):
+  - `IB_SIX_SUBJECTS`
+  - `IB_HL_SL_SPLIT`: 4 HL is soft.
+  - `IB_GROUPS_1_TO_5`: ESS can count for group 3 or 4.
+  - `IB_SIXTH_SUBJECT`
+  - `IB_LEVEL_OFFERED`
+  - `IB_AB_INITIO_PRIOR`: soft.
+  - `IB_SAME_LANG_TWICE`
+- **Scenario tests:** `tests/test_scenarios.py` starts here, with scenarios 4, 5 and 6.
+
+**Acceptance:**
+- Each rule has its pass and fail tests.
+- Scenario 4 returns `IGCSE_OPT1_HUMANITY`, and scenario 5 returns `IB_GROUPS_1_TO_5`.
+- A valid seeded student of each programme returns pass.
+
+## Day 7: Subject selection screen
+
+**Goal:** coordinators check and approve subject choices on screen.
+
+**Scope:**
+- **Student picker:** search by name or ID, or start a hypothetical student.
+- **Slot-by-slot form:** driven by `GET /curriculum/{programme}`. Courses with no set are greyed out.
+- **Live report:** calls `/selections/validate` on every change. It shows each rule next to its slot, a running lesson total, the fee badge and the exam note.
+- **Save and approve:**
+  - `POST /selections` saves a `subject_selection` request.
+  - `POST /selections/{id}/approve` stores the selection in `student_selections`. It's limited to the coordinator for that grade, and the timetabler approves for G7–8.
+  - Hypothetical students can be checked but not saved.
+
+**Acceptance:**
+- You run scenarios 4, 5 and 6 on screen and see the expected rule.
+- A valid selection saves and approves.
+- A teacher can't open the screen.
+
+## Day 8: Set moves and seat board
+
+**Goal:** move a student between sets with seat and clash checks.
+
+**Scope:**
+- **Rules:**
+  - `SEAT_AVAILABLE`
+  - `MOVE_NO_CLASH`
+  - `MOVE_SAME_COURSE`
+  - `SET_MIN_SIZE`: soft.
+  - `SET_BALANCE`: soft.
+  - The language-block shortcut: a language move is a seat check only.
+- **Suggestions:** parallel sets with seats.
+- **Endpoints:**
+  - `POST /students/{id}/move/validate`
+  - `GET /sets?grade=&course=`
+  - `GET /timetable/student/{id}`
+- **Screens:**
+  - **Student moves:** search, current sets and timetable, target picker and live report. Submitting saves a `set_move` request.
+  - **Seat board:** filled/capacity bars, filtered by block and course, with minimum size and balance flagged.
+- **Reusable component:** a read-only `TimetableGrid` with Week A/B tabs.
+
+**Acceptance:**
+- Scenario 8 (a full set) returns `SEAT_AVAILABLE` and suggests the parallel set.
+- A valid move passes, and the seat board shows the seat counts the move would produce.
+
+## Day 9: Placement
+
+**Goal:** find every clash-free set combination for a new student.
+
+**Scope:**
+- **`app/placement.py`:**
+  - Depth-first search over the candidate sets for each required course.
+  - Prunes on seat, clash and language rules.
+  - Books a Home Language tutor and room in the language block.
+  - Ranks by fewest soft violations, then emptier sets, then fewest tutor bookings. Returns the top 10.
+- **Endpoint:** `POST /placement/search`.
+- **Screen:**
+  - A profile form: grade, residency, MTL status, home language and required courses.
+  - Ranked results, each with a timetable preview and report.
+  - Choosing a result saves a `new_student` request.
+- **Find sets:** an approved selection that differs from current enrolments can run placement for the changed courses, and creates a `set_move` request.
+
+**Acceptance:**
+- Scenario 7 (a new Korean-speaking IB student) returns ranked options using Korean in Group 1 or 2, within 2 seconds.
+- Each option re-validates green.
+
+## Day 10: Timetable change rules
+
+**Goal:** every room, teacher, student and set rule for timetable changes is in code.
+
+**Scope:**
+- **Change types:** room change, lesson move, lesson swap and reassign.
+- **Rules:**
+
+  | Area | Rules |
+  |---|---|
+  | Rooms | `ROOM_FREE`, `ROOM_CAPACITY`, `ROOM_TYPE` |
+  | Teachers | `TEACHER_FREE`, `TEACHER_QUALIFIED`, `TEACHER_LOAD` |
+  | Students | `STUDENTS_FREE` |
+  | Sets | `LESSON_COUNT_KEPT`, `SAME_DAY_LIMIT` |
+  | Swaps | `SWAP_ATOMIC` |
+
+- **`ROOM_TYPE` severity:** hard or soft per course, from config.
+- **Suggestions:** free rooms of the right type, and free periods where the teacher and the whole set are free.
+- **Endpoint:** `POST /requests/validate` for one change or several.
+
+**Acceptance:**
+- Each rule has its pass and fail tests.
+- Scenario 1 returns `ROOM_FREE` with 3 lab suggestions.
+- Scenario 2 returns `STUDENTS_FREE` naming the 4 students.
+- Scenario 3 passes.
+
+## Day 11: Viewer and request form
+
+**Goal:** teachers request changes on screen; everyone views timetables.
+
+**Scope:**
+- **Endpoint:** `GET /timetable/{kind}/{id}` for a teacher, room, set or student, scoped by role.
+- **Timetable viewer:** pick the kind and ID. Approved but un-applied changes are outlined, and the proposal being edited is highlighted.
+- **Change request form:**
+  - Pick lessons from your own timetable, then the request type, then the target.
+  - A live report with suggestions you can click to fill the form.
+  - Submitting calls `POST /requests`, which saves the request with its report and snapshot version.
+
+**Acceptance:**
+- As a teacher user, you run scenarios 1, 2 and 3 on screen.
+- A teacher can't view another teacher's timetable: the API returns `403`.
+
+## Day 12: Approval workflow
+
+**Goal:** approve, override or reject safely, with a full audit trail.
+
+**Scope:**
+- **Approval queue:**
+  - Split by role and filtered by type and status, with status colours.
+  - Requests checked against an older snapshot are re-checked automatically, with any status change shown.
+- **Batch check:** `POST /requests/batch/validate` applies requests in order to one trial copy, and reports `BATCH_CONFLICT` with both request IDs.
+- **`app/approval.py`:** re-validates, applies in one transaction, writes `audit_log` (before, after, actor, override reasons), bumps the snapshot and adds to `change_list`.
+- **Errors:** a custom `StaleSnapshot` exception covers a race between a check and an approval.
+- **Endpoints:**
+  - `POST /requests/{id}/approve`
+  - `POST /requests/{id}/override`: needs a reason for each soft rule.
+  - `POST /requests/{id}/reject`: needs a reason.
+  - `POST /changes/{id}/applied`
+  - `GET /export/changes.csv`: stub format.
+
+**Acceptance:**
+- Scenario 9 (two room changes) is green for each alone and red as a batch.
+- Approving a red request is refused.
+- An amber approval without a reason is refused.
+- The audit log shows before and after for each approval.
+
+## Day 13: LLM
+
+**Goal:** plain-English requests and plain-English explanations, with code still deciding everything.
+
+**Scope:**
+- **`app/llm/`:** one provider interface, with the model chosen at the start of this ticket.
+- **`POST /llm/parse`:**
+  - Takes the user's text and their scoped records, and returns a structured change or a clarifying question.
+  - The output is checked against a JSON schema, then validated with Pydantic, with one retry.
+  - Code checks every ID against the user's scope.
+  - A custom `ParseFailed` exception covers parsing that fails twice.
+- **`POST /llm/explain`:** turns a report into 2–3 sentences citing rule codes, recommending only the engine's suggestions.
+- **Frontend:** a text box on each request screen that fills the normal form for the user to confirm, and an Explain button on each report.
+- **Evals:** `tests/llm_evals/` holds about 20 phrasings with the expected change for each. They run on demand, not in CI.
+- **Your approval:** every prompt, schema and tool description needs your approval before it's used (AGENTS.md).
+
+**Acceptance:**
+- At least 18 of the 20 evals parse correctly.
+- An out-of-scope ID is rejected in code.
+- Explain never mentions a room, period or set that isn't in the report.
+
+## Day 14: Demo polish
+
+**Goal:** a rehearsed demo that works from a fresh reset.
+
+**Scope:**
+- **Dashboard:** open requests by status, recent approvals, a seat summary and the snapshot version.
+- **Scenario buttons:** `POST /demo/scenario/{n}` sets up each of the 9 scenarios and opens the right screen.
+- **Reset:** `POST /demo/reset` restores snapshot 1 and clears requests.
+- **Screen states:** empty, loading and error states on every screen.
+- **UI review:** run the `web-design-guidelines` skill and fix its findings.
+- **Demo script:** `docs/DEMO_SCRIPT.md`, the click-by-click script for SLT.
+
+**Acceptance:**
+- All 9 scenarios pass from a fresh reset, both on screen and in `test_scenarios.py`.
+- One full rehearsal of the demo script runs without errors.
