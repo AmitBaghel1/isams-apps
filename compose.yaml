@@ -11,6 +11,8 @@ services:
       DATABASE_URL: postgresql://postgres:postgres@host.docker.internal:54322/postgres
       # 3001 is Next's fallback port when another app already holds 3000
       CORS_ORIGINS: http://localhost:3000,http://localhost:3001
+      # File events from a Windows bind mount don't reach the container; poll so --reload works
+      WATCHFILES_FORCE_POLLING: "true"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

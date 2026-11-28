@@ -14,7 +14,10 @@ class DbStatus:
 
 
 def connect() -> psycopg.Connection:
-    return psycopg.connect(settings.database_url, connect_timeout=3)
+    # Fail fast rather than hang a request on a slow or locked database.
+    return psycopg.connect(
+        settings.database_url, connect_timeout=3, options="-c statement_timeout=2000"
+    )
 
 
 def check_db() -> DbStatus:

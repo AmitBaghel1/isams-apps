@@ -13,7 +13,7 @@
 -- ---------------------------------------------------------------- curriculum
 
 create table programmes (
-    code          text primary key check (code in ('G78', 'IGCSE_A', 'IGCSE_B', 'FC', 'IBDP')),
+    code          text primary key,                -- valid codes come from config/curriculum_2027.yaml
     name          text not null,
     grades        int[] not null,
     total_lessons int not null default 50 check (total_lessons > 0)
@@ -135,7 +135,9 @@ create table demo_users (
     display_name text not null,
     role         text not null check (role in ('timetabler', 'igcse_coordinator', 'ib_coordinator', 'teacher')),
     teacher_code text references teachers (code),
-    grades       int[] not null default '{}'          -- grades a coordinator covers
+    grades       int[] not null default '{}',         -- grades a coordinator covers
+    -- teachers must link to a teacher record (nullable until day 4 seeds teachers); others never do
+    check (role = 'teacher' or teacher_code is null)
 );
 
 -- ---------------------------------------------------------------- requests
@@ -165,14 +167,25 @@ create table change_requests (
     decision_reason   text,
     decided_by        text references demo_users (username),
     created_at        timestamptz not null default now(),
-    updated_at        timestamptz not null default now()
+    updated_at        timestamptz not null default now(),
+    check (status <> 'rejected' or decision_reason is not null)
 );
 alter sequence change_request_seq owned by change_requests.id;
+
+create function touch_updated_at() returns trigger language plpgsql as $$
+begin
+    new.updated_at := now();
+    return new;
+end $$;
+
+create trigger change_requests_touch_updated_at
+    before update on change_requests
+    for each row execute function touch_updated_at();
 create index change_requests_status_idx on change_requests (status);
 
 create table audit_log (
     id              bigint generated always as identity primary key,
-    request_id      text references change_requests (id),
+    request_id      text references change_requests (id) on delete set null,  -- audit survives demo reset
     action          text not null check (action in (
         'submit', 'approve', 'override', 'reject', 'apply', 'mark_applied', 'reset'
     )),
@@ -187,14 +200,14 @@ create table student_selections (
     student_id     text primary key references students (id) on delete cascade,
     programme_code text not null references programmes (code),
     choices        jsonb not null,
-    request_id     text references change_requests (id),
+    request_id     text references change_requests (id) on delete set null,
     approved_by    text references demo_users (username),
     approved_at    timestamptz not null default now()
 );
 
 create table change_list (
     id          bigint generated always as identity primary key,
-    request_id  text not null references change_requests (id),
+    request_id  text not null references change_requests (id) on delete cascade,
     seq         int  not null,                         -- order to apply in iSAMS
     description text not null,
     fields      jsonb not null,                        -- exact values to enter in iSAMS
