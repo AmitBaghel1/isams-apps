@@ -8,7 +8,7 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 4. **Shown working.** The ticket is shown working through the UI or API on seeded data, and the actual results are reported.
 5. **Reviewed.** You review it before the next ticket starts.
 
-**Status:** Day 1 is completed and tested (CI green). Every other ticket is not started.
+**Status:** Days 1 and 2 are completed and tested; Day 2 is awaiting your review. Every other ticket is not started.
 
 **The plan and the behaviour:** [BUILD_PLAN.md](BUILD_PLAN.md) covers the plan. [BEHAVIOUR.md](BEHAVIOUR.md) covers how each module behaves. Rule codes are the blueprint's codes.
 
@@ -96,6 +96,8 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 - Switching user changes the nav.
 - Calling `/me` with no header returns `401`.
 - Tests cover each role's scope and the `OutOfScope` error.
+
+**Status:** completed and tested, awaiting your review. Demo users are in a migration (`..._demo_users.sql`), not `seed.sql`, so CI's database has them too. Which screens each role sees in the nav follows BEHAVIOUR.md §2.
 
 ## Day 3: Curriculum config
 

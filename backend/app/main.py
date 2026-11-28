@@ -2,10 +2,12 @@
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
 from app.db import DbStatus, check_db
 from app.settings import settings
 
@@ -32,3 +34,36 @@ def health(db_status: Annotated[DbStatus, Depends(check_db)]) -> Health:
         db="ok" if db_status.reachable else "down",
         snapshot_version=db_status.snapshot_version,
     )
+
+
+@app.exception_handler(UnknownUser)
+def unknown_user(_: Request, exc: UnknownUser) -> JSONResponse:
+    return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
+@app.exception_handler(OutOfScope)
+def out_of_scope(_: Request, exc: OutOfScope) -> JSONResponse:
+    return JSONResponse(status_code=403, content={"detail": str(exc)})
+
+
+class UserOut(BaseModel):
+    username: str
+    display_name: str
+    role: str
+    teacher_code: str | None
+    grades: list[int]
+
+
+def _out(user: DemoUser) -> UserOut:
+    return UserOut.model_validate(user, from_attributes=True)
+
+
+@app.get("/demo/users")
+def demo_users() -> list[UserOut]:
+    """Users for the role switcher. Synthetic demo accounts, not real authentication."""
+    return [_out(u) for u in list_demo_users()]
+
+
+@app.get("/me")
+def me(user: Annotated[DemoUser, Depends(current_user)]) -> UserOut:
+    return _out(user)
