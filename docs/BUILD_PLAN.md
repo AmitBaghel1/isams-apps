@@ -1,6 +1,6 @@
 # Build plan: Timetable Change Checker demo
 
-**Goal:** a clickable demo for SLT in **2 weeks** (10 working days). It shows that every timetable change, set move and subject choice is checked against the 2027 curriculum and the live timetable before approval.
+**Goal:** a clickable demo for SLT in **14 working days**. It shows that every timetable change, set move and subject choice is checked against the 2027 curriculum and the live timetable before approval.
 
 **How each module behaves:** [BEHAVIOUR.md](BEHAVIOUR.md). **Source requirements:** the Demo Project Blueprint (27 Nov 2026).
 
@@ -74,7 +74,9 @@ Two invariants from the blueprint hold:
 - **`lessons` is the only source of "who is where when".** Student timetables are always derived from it.
 - **Every applied change bumps the snapshot version.**
 
-## 4. Milestones (10 working days)
+## 4. Milestones
+
+> **Superseded:** the schedule is now 14 working days, one ticket per day, in [TICKETS.md](TICKETS.md). The table below is the original 10-day outline and is kept for reference.
 
 Each day ends with something you can click or run.
 
