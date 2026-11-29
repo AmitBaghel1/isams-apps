@@ -48,7 +48,12 @@ The project owner is the sole developer and decision-maker. "Approval" below mea
    * **Info** results never block.
 4. **The curriculum** lives in `config/*.yaml`. See the protected files above.
 5. **iSAMS:** it is the master. The app never connects to real iSAMS data and never writes to iSAMS; it produces a change list.
-6. **Data:** synthetic data only. Never load real student or staff records.
+6. **Data** (decision of 29 Nov 2026):
+   * The demo runs on the school's real timetable exports, held on the dev machine only.
+   * Staff appear by initials only, and students by ID only. The importer drops name columns, even when the source file has them.
+   * Real export files live in `data/private/`, which git ignores. They're never committed, never pasted into docs, tickets or commit messages, and never sent to external services.
+   * CI and the tests use the synthetic seed (`backend/seed/`). It is also the fallback demo school.
+   * Before day 13, the owner decides whether any real initials or IDs may be sent to Gemini. Until then, the LLM sees synthetic data only.
 
 ## Security and data integrity
 

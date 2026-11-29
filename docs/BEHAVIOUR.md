@@ -15,7 +15,7 @@ request ──► structured change ──► trial copy of the timetable ──
 - **Code decides validity.** The FastAPI rules engine is the only thing that says pass or fail. The frontend and the LLM never do.
 - **Every result carries evidence.** Each item in a report names its rule code and the records involved: student IDs, set codes, room codes, period IDs.
 - **iSAMS stays the master.** The app reads a snapshot, approves changes, and produces an ordered change list for someone to enter in iSAMS. It never writes to iSAMS.
-- **Dummy data only.** The demo school is generated, and no real student or staff record is ever loaded.
+- **Real data, kept local.** The demo runs on the school's real timetable exports, with staff by initials and students by ID only, and no names. The files stay on the dev machine and out of git. A synthetic school (section 3) is used for CI, the tests and as a fallback.
 
 ## 2. Who uses it
 
@@ -32,7 +32,7 @@ Scope is enforced in the backend, not hidden in the UI. A teacher who asks the A
 
 In the demo, a timetabler or coordinator may approve their own request. The audit log records that they were both submitter and approver.
 
-## 3. The demo school
+## 3. The synthetic school (CI, tests and fallback)
 
 `seed/generate.py` builds the same school every time from the config files and a fixed random seed:
 

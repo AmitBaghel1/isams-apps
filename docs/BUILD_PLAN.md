@@ -19,7 +19,7 @@
 | LLM | **Gemini**, behind a provider-independent interface (day 13 only). It turns plain-English requests into structured proposals and explains reports. The rules engine still decides validity. |
 | Hosting | Localhost for the build and the demo. Render (API), Vercel (web) and Supabase in the Singapore region come after the demo. |
 | Duties | Not modelled |
-| Data | Dummy data only, generated with a fixed random seed |
+| Data | The school's real TTS/iSAMS exports, imported locally from `data/private/` (git-ignored). Staff by initials and students by ID only, with no names. The synthetic seed stays for CI, the tests and as a fallback. |
 | Scope | All four modules: subject selection, set moves + placement, timetable changes, approval queue + audit |
 
 ## 2. Repository layout

@@ -18,6 +18,7 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 | 2 | [Demo users, role switcher, scope enforcement](#day-2-demo-users-and-role-switcher) | — |
 | 3 | [Curriculum config and loader](#day-3-curriculum-config) | — |
 | 4 | [Seed generator and greedy timetabler](#day-4-seed-generator) | — |
+| 4b | [Import the real timetable exports](#day-4b-real-data-import) | — |
 | 5 | [Engine core and language rules](#day-5-engine-core) | 6 |
 | 6 | [IGCSE, FC and IB selection rules](#day-6-selection-rules) | 4, 5 |
 | 7 | [Subject selection screen](#day-7-subject-selection-screen) | 4, 5, 6 |
@@ -173,6 +174,34 @@ How the built school differs from the plan:
   So no student takes Maths at HL.
 - **Home Language tutors:** each takes at most 16 lessons and one block per cohort. Students beyond that take a school language.
 - **Teacher demo users:** linked to the teachers of 9CHE-1, 11ECOHL-1, 9MAT-1 and 9ENG-1, plus a part-time PE teacher.
+
+## Day 4b: Real data import
+
+**Goal:** load the school's real timetable into the same tables the synthetic seed fills, without names, and without the data leaving the machine.
+
+**Waiting on:** the full exports from the owner, as CSV, in `data/private/`:
+
+| Export | Columns |
+|---|---|
+| Timetable | set, day/period (D1–D10 × L1–L5), teacher initials, room |
+| Staff | initials, department |
+| Rooms | code, type, capacity (if available) |
+| Enrolments | student ID, set |
+| Students | student ID, grade, reg group, band, plus residency and MTL status if available |
+
+**Scope:**
+- **Importer** (`backend/seed/import_real.py`): reads the exports, maps them onto the schema, and loads them in one transaction. It resets the snapshot to v1, as the seed does.
+  - It drops every name column.
+  - It refuses to run on files outside `data/private/`.
+- **Real structure:** bands P–Y in two blocks, language sets that cut across bands (L1, L2, FL, and the H cross-block sets), EAL in place of English and History, and registration groups.
+  - Mapping language tiers onto rules means changes to the protected `config/languages.yaml`. Those need the owner's approval first.
+- **Report:** a summary of what was loaded, and what couldn't be mapped (unknown rooms, sets with no course, students with no enrolments). It contains no names.
+
+**Acceptance:**
+- **A clean load:** the importer runs on the owner's files, and the app shows real set codes, rooms and teacher initials.
+- **No names:** a check confirms the database holds no name column from the source files.
+- **Nothing in git:** `git status` shows nothing from `data/private/`.
+- **Synthetic tests still pass:** CI keeps running on the synthetic seed.
 
 ## Day 5: Engine core
 
