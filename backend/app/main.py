@@ -2,14 +2,18 @@
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
+from app.config import Programme, load_config
 from app.db import DbStatus, check_db
 from app.settings import settings
+
+# Fail fast: a bad curriculum file stops the API at startup with a ConfigError.
+CONFIG = load_config(settings.config_dir)
 
 app = FastAPI(title="Timetable Change Checker API", version="0.1.0")
 
@@ -67,3 +71,18 @@ def demo_users() -> list[UserOut]:
 @app.get("/me")
 def me(user: Annotated[DemoUser, Depends(current_user)]) -> UserOut:
     return _out(user)
+
+
+class ProgrammeOut(Programme):
+    code: str
+
+
+@app.get("/curriculum/{programme}")
+def curriculum(programme: str, _: Annotated[DemoUser, Depends(current_user)]) -> ProgrammeOut:
+    """A programme's slots, allowed courses and lesson counts, read from config."""
+    found = CONFIG.curriculum.programmes.get(programme)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"Unknown programme: {programme}")
+    # total_lessons is computed in code, so the UI never adds lesson counts up itself.
+    data = found.model_dump(exclude={"total_lessons"})
+    return ProgrammeOut.model_validate({**data, "code": programme})

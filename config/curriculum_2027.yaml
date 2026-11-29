@@ -1,0 +1,111 @@
+# 2027 High School curriculum.
+# Source: the 2027 prospectus as quoted in the Demo Project Blueprint (27 Nov 2026).
+# PROTECTED: change only with the project owner's explicit approval (AGENTS.md).
+# Lines marked "ASSUMPTION" are demo placeholders, NOT confirmed school policy.
+#
+# Lesson counts are per 2-week cycle: 5 periods x 10 days = 50 lessons.
+# A component is one subject or choice slot. Its lessons count once per pick.
+# A component with `options` is a choice; without, every student takes it.
+
+cycle_lessons: 50
+
+programmes:
+  G78:
+    name: Grades 7 and 8
+    grades: [7, 8]
+    components:
+      - { name: English, lessons: 7 }
+      - { name: Mathematics, lessons: 8 }
+      - { name: Science, lessons: 7 }
+      - name: Language
+        lessons: 7
+        options: [Chinese, Malay, Tamil, Hindi, Indonesian, Spanish, Home Language]
+      - { name: Physical Education, lessons: 4 }
+      - { name: Geography, lessons: 3 }
+      - { name: History, lessons: 3 }
+      - { name: "Faith, Philosophy & Wellbeing", lessons: 3 }
+      - { name: Art, lessons: 2 }
+      - { name: Drama, lessons: 2 }
+      - { name: Music, lessons: 2 }
+      - { name: Design & Technology, lessons: 2 }
+
+  IGCSE_A:
+    name: IGCSE Pathway A (Single Sciences)
+    grades: [9, 10]
+    components: &igcse_core
+      # ASSUMPTION: Additional Mathematics is left out of the demo; Maths is 8 lessons for all.
+      - { name: Mathematics, lessons: 8 }
+      - { name: English Language + English Literature, lessons: 7 }
+      - name: Additional Language
+        lessons: 6
+        options: [Chinese, Hindi, Indonesian, Malay, Spanish, Tamil, Home Language]
+      - { name: Biology, lessons: 5 }
+      - { name: Chemistry, lessons: 5 }
+      - { name: Physics, lessons: 5 }
+      - name: Options
+        lessons: 5
+        picks: 2
+        options: &igcse_options
+          [Economics, Geography, History, Religious Studies, Art, Drama, Music,
+           Physical Education, Computer Science, Design Technology]
+      - { name: "Faith, Philosophy & Wellbeing", lessons: 2, examined: false }
+      - { name: PE Core, lessons: 2, examined: false }
+    option_rules: &igcse_option_rules
+      first_from: [Economics, Geography, History, Religious Studies]   # 1st option is a Humanity
+      later_from: *igcse_options
+      no_duplicates: true
+
+  IGCSE_B:
+    name: IGCSE Pathway B (Coordinated Sciences)
+    grades: [9, 10]
+    components:
+      - { name: Mathematics, lessons: 8 }
+      - { name: English Language + English Literature, lessons: 7 }
+      - name: Additional Language
+        lessons: 6
+        options: [Chinese, Hindi, Indonesian, Malay, Spanish, Tamil, Home Language]
+      - { name: Coordinated Sciences (double award), lessons: 10 }
+      - name: Options
+        lessons: 5
+        picks: 3
+        options: *igcse_options
+      - { name: "Faith, Philosophy & Wellbeing", lessons: 2, examined: false }
+      - { name: PE Core, lessons: 2, examined: false }
+    option_rules: *igcse_option_rules
+
+  FC:
+    name: Grade 10 Foundation Course (pre-IB)
+    grades: [10]
+    components:
+      - { name: Mathematics, lessons: 10 }
+      - { name: "Science (Physics, Chemistry, Biology)", lessons: 9 }
+      - { name: English (Literature and Language), lessons: 8 }
+      - name: Additional Language
+        lessons: 6
+        options: [Chinese, Malay, Tamil, Hindi, Indonesian, Spanish, Home Language]
+      - { name: "Humanities: Global Perspectives", lessons: 4 }
+      - { name: "Humanities: History", lessons: 3 }
+      - name: The Arts
+        lessons: 4
+        options: [Drama, Art, Design & Technology, Music]
+      - { name: Wellbeing / Religious Education, lessons: 2 }
+      - { name: Physical Education, lessons: 2 }
+      - { name: Computer Science, lessons: 2 }
+    # Singapore Citizens and PRs must sit an Additional Language exam (rule FC_SCPR_LANG_EXAM).
+
+  IBDP:
+    name: IB Diploma Programme
+    grades: [11, 12]
+    ib:
+      subjects: 6
+      hl: 3
+      sl: 3
+      hl_lessons: 8
+      sl_lessons: 5
+      # ASSUMPTION: 4 HL + 2 SL is allowed as a soft violation the coordinator can override.
+      four_hl_allowed_with_override: true
+    components:
+      # ASSUMPTION: the 11 lessons beyond the six subjects. The prospectus doesn't say.
+      - { name: Theory of Knowledge, lessons: 4, examined: false }
+      - { name: Physical Education, lessons: 2, examined: false }
+      - { name: Study periods, lessons: 5, examined: false }

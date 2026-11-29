@@ -1,5 +1,7 @@
 """Runtime settings, read from environment variables or backend/.env."""
 
+from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +12,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
     # Comma-separated origins allowed to call the API from a browser.
     cors_origins: str = "http://localhost:3000"
+    # The protected curriculum YAML files: repo-root config/ (mounted at /config in Docker).
+    config_dir: Path = Path(__file__).resolve().parents[2] / "config"
 
     @property
     def cors_origin_list(self) -> list[str]:

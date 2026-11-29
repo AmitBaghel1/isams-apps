@@ -18,3 +18,6 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./backend:/app
+      # Protected curriculum files, read-only; settings.config_dir resolves to /config here.
+      # Restart the API after editing them: --reload watches /app only.
+      - ./config:/config:ro

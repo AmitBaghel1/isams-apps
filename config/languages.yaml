@@ -1,0 +1,23 @@
+# Languages, MOE Bilingual Policy and the Home Languages Programme.
+# Source: the 2027 prospectus as quoted in the Demo Project Blueprint (27 Nov 2026).
+# PROTECTED: change only with the project owner's explicit approval (AGENTS.md).
+# Lines marked "ASSUMPTION" are demo placeholders, NOT confirmed school policy.
+
+# Approved Mother Tongue Languages. Singapore Citizens and PRs must take one of these,
+# or an approved MTL-in-lieu (rule LANG_MTL_SCPR).
+mtl: [Chinese, Malay, Tamil]
+
+# ASSUMPTION: Hindi is the only MTL-in-lieu in the demo. Which languages MOE has approved
+# for the school's students, and who records each approval, is still to be confirmed.
+# The approval itself is a flag on each student (students.mtl_status = 'MTL-in-lieu').
+mtl_in_lieu: [Hindi]
+
+# Taught in school sets (G7-8 language, IGCSE and FC Additional Language).
+school_languages: [Chinese, Malay, Tamil, Hindi, Indonesian, Spanish]
+
+# ASSUMPTION: home languages not on the school list, used for the demo school.
+# Taught through the Home Languages Programme by an external tutor, in the language block.
+home_languages: [Korean, Japanese, Vietnamese, Thai, French, German, Tagalog]
+
+home_language_programme:
+  fee_applies: true   # "additional fees apply" badge (rule LANG_FEE_FLAG, info)

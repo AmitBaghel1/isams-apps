@@ -1,0 +1,74 @@
+# Rule switches, severities and thresholds for the rules engine.
+# Source: the rule tables in the Demo Project Blueprint (27 Nov 2026).
+# PROTECTED: change only with the project owner's explicit approval (AGENTS.md).
+# Lines marked "ASSUMPTION" are demo placeholders, NOT confirmed school policy.
+#
+# Severity: hard blocks approval; soft needs an override reason; info never blocks.
+
+rules:
+  # Subject selection
+  SEL_TOTAL_50: { severity: hard, enabled: true }
+  SEL_ONE_LANGUAGE: { severity: hard, enabled: true }
+  SEL_COURSE_RUNS: { severity: hard, enabled: true }
+  LANG_MTL_SCPR: { severity: hard, enabled: true }
+  LANG_HOME_ELIGIBLE: { severity: hard, enabled: true }
+  LANG_FEE_FLAG: { severity: info, enabled: true }
+  IGCSE_PATHWAY_SCIENCE: { severity: hard, enabled: true }
+  IGCSE_OPTION_COUNT: { severity: hard, enabled: true }
+  IGCSE_OPT1_HUMANITY: { severity: hard, enabled: true }
+  IGCSE_OPT_ALLOWED: { severity: hard, enabled: true }
+  IGCSE_NO_DUPLICATE: { severity: hard, enabled: true }
+  FC_ONE_ART: { severity: hard, enabled: true }
+  FC_SCPR_LANG_EXAM: { severity: info, enabled: true }
+  IB_SIX_SUBJECTS: { severity: hard, enabled: true }
+  # Hard for any split other than 3 HL + 3 SL. 4 HL + 2 SL is soft instead when
+  # curriculum_2027.yaml sets four_hl_allowed_with_override (ASSUMPTION).
+  IB_HL_SL_SPLIT: { severity: hard, enabled: true }
+  IB_GROUPS_1_TO_5: { severity: hard, enabled: true }
+  IB_SIXTH_SUBJECT: { severity: hard, enabled: true }
+  IB_LEVEL_OFFERED: { severity: hard, enabled: true }
+  IB_AB_INITIO_PRIOR: { severity: soft, enabled: true }
+  IB_SAME_LANG_TWICE: { severity: hard, enabled: true }
+
+  # Timetable changes
+  ROOM_FREE: { severity: hard, enabled: true }
+  ROOM_CAPACITY: { severity: hard, enabled: true }
+  # Soft in general; hard for the specialist courses in thresholds.specialist_rooms.
+  ROOM_TYPE: { severity: soft, enabled: true }
+  TEACHER_FREE: { severity: hard, enabled: true }
+  TEACHER_QUALIFIED: { severity: hard, enabled: true }
+  TEACHER_LOAD: { severity: soft, enabled: true }
+  STUDENTS_FREE: { severity: hard, enabled: true }
+  LESSON_COUNT_KEPT: { severity: hard, enabled: true }
+  SAME_DAY_LIMIT: { severity: soft, enabled: true }
+  SWAP_ATOMIC: { severity: hard, enabled: true }
+
+  # Set moves and placement
+  SEAT_AVAILABLE: { severity: hard, enabled: true }
+  MOVE_NO_CLASH: { severity: hard, enabled: true }
+  MOVE_SAME_COURSE: { severity: hard, enabled: true }
+  SET_MIN_SIZE: { severity: soft, enabled: true }
+  SET_BALANCE: { severity: soft, enabled: true }
+
+  # Approval queue (BEHAVIOUR.md section 5.6): requests that clash when checked together
+  BATCH_CONFLICT: { severity: hard, enabled: true }
+
+thresholds:
+  # ASSUMPTION: set sizes. A set's maximum is its room's capacity.
+  set_min_size: 8
+  set_balance_max_difference: 4
+  # From the blueprint: no more than 2 lessons of one set on one day.
+  same_day_set_limit: 2
+  # ASSUMPTION: teacher load.
+  teacher_max_per_day: 5
+  teacher_max_per_cycle: 40
+  # ASSUMPTION: courses that must be in a specialist room (ROOM_TYPE is hard for these).
+  # Course category -> allowed room types.
+  specialist_rooms:
+    Science: [Science Lab]
+    Design & Technology: [D&T]
+    Art: [Art]
+    Music: [Music]
+    Drama: [Drama]
+    Computer Science: [ICT]
+    Physical Education: [Gym, Pool]

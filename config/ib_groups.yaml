@@ -1,0 +1,73 @@
+# IB Diploma Programme subject groups and offers.
+# Source: the 2027 prospectus as quoted in the Demo Project Blueprint (27 Nov 2026).
+# PROTECTED: change only with the project owner's explicit approval (AGENTS.md).
+# Lines marked "ASSUMPTION" are demo placeholders, NOT confirmed school policy.
+#
+# Every course is "subject to demand": it only runs if it has a set this year
+# (rule SEL_COURSE_RUNS checks the sets table, not this file).
+
+groups:
+  1: Studies in Language & Literature
+  2: Language Acquisition
+  3: Individuals & Societies
+  4: Sciences
+  5: Mathematics
+  6: The Arts
+
+# levels: the levels a course is offered at. ab_initio courses are SL only.
+# language: set for language courses (rules IB_SAME_LANG_TWICE, IB_AB_INITIO_PRIOR).
+courses:
+  # Group 1. HL split per the prospectus.
+  # ASSUMPTION: the SL split (Literature vs Language & Literature) mirrors HL as approved;
+  # the prospectus layout doesn't show it.
+  - { name: English Literature, groups: [1], levels: [HL, SL], language: English }
+  - { name: Indonesian Literature, groups: [1], levels: [HL, SL], language: Indonesian }
+  - { name: English Language & Literature, groups: [1], levels: [HL], language: English }
+  - { name: Chinese Language & Literature, groups: [1], levels: [HL, SL], language: Chinese }
+  - { name: Japanese Language & Literature, groups: [1], levels: [SL], language: Japanese }
+  - { name: Home Language Language & Literature, groups: [1], levels: [HL, SL], language: Home Language }
+
+  # Group 2
+  - { name: Chinese Mandarin B, groups: [2], levels: [HL, SL], language: Chinese }
+  - { name: English B, groups: [2], levels: [HL], language: English }
+  - { name: Spanish B, groups: [2], levels: [HL, SL], language: Spanish }
+  - { name: Home Language B, groups: [2], levels: [HL, SL], language: Home Language }
+  - { name: Hindi B, groups: [2], levels: [SL], language: Hindi }
+  - { name: Indonesian B, groups: [2], levels: [SL], language: Indonesian }
+  - { name: Malay B, groups: [2], levels: [SL], language: Malay }
+  - { name: Tamil B, groups: [2], levels: [SL], language: Tamil }
+  - { name: French ab initio, groups: [2], levels: [SL], language: French, ab_initio: true }
+  - { name: Indonesian ab initio, groups: [2], levels: [SL], language: Indonesian, ab_initio: true }
+  - { name: Mandarin ab initio, groups: [2], levels: [SL], language: Chinese, ab_initio: true }
+  - { name: Spanish ab initio, groups: [2], levels: [SL], language: Spanish, ab_initio: true }
+
+  # Group 3
+  - { name: Geography, groups: [3], levels: [HL, SL] }
+  - { name: History, groups: [3], levels: [HL, SL] }
+  - { name: Economics, groups: [3], levels: [HL, SL] }
+  - { name: Business & Management, groups: [3], levels: [HL, SL] }
+  - { name: Psychology, groups: [3], levels: [HL, SL] }
+  # ESS counts for Group 3 or Group 4.
+  - { name: Environmental Systems & Societies, groups: [3, 4], levels: [HL, SL] }
+
+  # Group 4
+  - { name: Biology, groups: [4], levels: [HL, SL] }
+  - { name: Chemistry, groups: [4], levels: [HL, SL] }
+  - { name: Physics, groups: [4], levels: [HL, SL] }
+  - { name: Sports Exercise & Health Science, groups: [4], levels: [HL, SL] }
+  - { name: Computer Science, groups: [4], levels: [HL, SL] }
+  - { name: Design Technology, groups: [4], levels: [HL, SL] }
+
+  # Group 5
+  - { name: Mathematics Analysis & Approaches, groups: [5], levels: [HL, SL] }
+  - { name: Mathematics Applications & Interpretation, groups: [5], levels: [SL] }
+
+  # Group 6
+  - { name: Music, groups: [6], levels: [HL, SL] }
+  - { name: Theatre, groups: [6], levels: [HL, SL] }
+  - { name: Visual Art, groups: [6], levels: [HL, SL] }
+
+combination:
+  required_groups: [1, 2, 3, 4, 5]   # one subject from each
+  # The 6th subject is from Group 6, or a second subject from Groups 1-4 in place of an Art.
+  sixth_subject_from_groups: [6, 1, 2, 3, 4]
