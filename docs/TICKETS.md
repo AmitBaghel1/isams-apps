@@ -8,7 +8,7 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 4. **Shown working.** The ticket is shown working through the UI or API on seeded data, and the actual results are reported.
 5. **Reviewed.** You review it before the next ticket starts.
 
-**Status:** Days 1–3 are completed and tested. Day 3 is awaiting your review, including your check of the YAML against the prospectus. Every other ticket is not started.
+**Status:** Days 1–4 are completed and tested. Day 4 is awaiting your review. Every other ticket is not started.
 
 **The plan and the behaviour:** [BUILD_PLAN.md](BUILD_PLAN.md) covers the plan. [BEHAVIOUR.md](BEHAVIOUR.md) covers how each module behaves. Rule codes are the blueprint's codes.
 
@@ -149,6 +149,30 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 - Two runs produce identical output.
 - Tests prove there are no room, teacher or student clashes, and that every student totals 50 lessons.
 - Every set has at least one lesson.
+
+**Status:** completed and tested, awaiting your review.
+
+How the built school differs from the plan:
+
+- **Code location:** `backend/seed/`, so it runs in the API container.
+- **Size:** 94 teachers rather than about 70; the timetabler needs that slack at its busiest periods. 333 sets and 1,715 lessons.
+- **Rooms per set:** a set can move between rooms. 159 of the 333 sets use more than one room; every lesson's room is still the right type and size.
+- **IB study periods:** one study hall per grade in a 100-seat library, instead of one per class.
+- **IGCSE option blocks have menus:**
+  - O1: the Humanities.
+  - O2: Art, Drama, Music, PE, CS and D&T.
+  - S3, for Pathway B only: Economics, Geography, History and CS.
+- **IB blocks have menus:**
+  - HL1: Group 1.
+  - HL2: Group 3.
+  - HL3: Group 4.
+  - SL1: Group 2.
+  - SL2: Group 5.
+  - SL3: Group 6, or a second Group 3 or 4 subject.
+
+  So no student takes Maths at HL.
+- **Home Language tutors:** each takes at most 16 lessons and one block per cohort. Students beyond that take a school language.
+- **Teacher demo users:** linked to the teachers of 9CHE-1, 11ECOHL-1, 9MAT-1 and 9ENG-1, plus a part-time PE teacher.
 
 ## Day 5: Engine core
 

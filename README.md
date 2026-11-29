@@ -16,7 +16,7 @@ A demo that checks every timetable change, set move and subject choice against t
 | `frontend/` | Next.js + shadcn/ui web app |
 | `supabase/` | Local Supabase config and SQL migrations |
 | `config/` | Curriculum rules as YAML (from day 3) |
-| `seed/` | Dummy-school generator (from day 4) |
+| `backend/seed/` | Dummy-school generator and greedy timetabler |
 
 ## Run it locally
 
@@ -38,7 +38,15 @@ To wipe the database and re-apply every migration:
 npx supabase db reset
 ```
 
-### 2. Start the API
+### 2. Load the demo school
+
+```powershell
+docker compose run --rm api uv run --no-sync python -m seed.generate
+```
+
+This builds the synthetic school from `config/*.yaml` with a fixed random seed: 600 students, 94 staff, 50 rooms and a clash-free timetable. It replaces everything and resets the snapshot to v1. Run it again after every `npx supabase db reset`, since the database tests expect a seeded school.
+
+### 3. Start the API
 
 ```powershell
 docker compose up -d api
@@ -46,7 +54,7 @@ docker compose up -d api
 
 The API runs at http://localhost:8000, with docs at http://localhost:8000/docs. Code changes in `backend/` reload automatically.
 
-### 3. Start the web app
+### 4. Start the web app
 
 ```powershell
 cd frontend; npm install; npm run dev

@@ -35,6 +35,9 @@ jobs:
         working-directory: .
         run: supabase db start
 
+      - name: Seed the demo school
+        run: uv run python -m seed.generate
+
       - name: Test
         run: uv run pytest -q
 
