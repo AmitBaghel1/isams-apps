@@ -45,6 +45,36 @@ COURSES = [
     course("FC-ART", "Art", 4, programmes=("FC",), category="Art"),
     course("FC-MUS", "Music", 4, programmes=("FC",), category="Music"),
     course("FC-CHI-L2", "Chinese (L2)", 6, programmes=("FC",), language="Chinese"),
+    course("IG-BIO", "Biology", 5, category="Science"),
+    course("IG-COS", "Coordinated Sciences (double award)", 10, category="Science"),
+]
+
+
+def ib(code, name, level, groups, language=None) -> Course:
+    lessons = 8 if level == "HL" else 5
+    return course(
+        code, name, lessons, programmes=("IBDP",), language=language, level=level, groups=groups
+    )
+
+
+COURSES += [
+    ib("IB-ENGLIT-SL", "English Literature", "SL", (1,), "English"),
+    ib("IB-ENGLIT-HL", "English Literature", "HL", (1,), "English"),
+    ib("IB-CHILL-HL", "Chinese Language & Literature", "HL", (1,), "Chinese"),
+    ib("IB-CHIB-SL", "Chinese Mandarin B", "SL", (2,), "Chinese"),
+    ib("IB-SPAAI-SL", "Spanish ab initio", "ab_initio", (2,), "Spanish"),
+    ib("IB-ECO-HL", "Economics", "HL", (3,)),
+    ib("IB-ECO-SL", "Economics", "SL", (3,)),
+    ib("IB-PSY-SL", "Psychology", "SL", (3,)),
+    ib("IB-ESS-HL", "Environmental Systems & Societies", "HL", (3, 4)),
+    ib("IB-BIO-HL", "Biology", "HL", (4,)),
+    ib("IB-BIO-SL", "Biology", "SL", (4,)),
+    ib("IB-CHE-HL", "Chemistry", "HL", (4,)),
+    ib("IB-PHY-HL", "Physics", "HL", (4,)),
+    ib("IB-MAA-HL", "Mathematics Analysis & Approaches", "HL", (5,)),
+    ib("IB-MAA-SL", "Mathematics Analysis & Approaches", "SL", (5,)),
+    ib("IB-MAI-SL", "Mathematics Applications & Interpretation", "SL", (5,)),
+    ib("IB-VA-SL", "Visual Art", "SL", (6,)),
 ]
 
 

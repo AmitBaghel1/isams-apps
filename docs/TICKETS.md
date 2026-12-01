@@ -287,6 +287,16 @@ The migration `…_course_language.sql` adds `courses.language`.
 - Scenario 4 returns `IGCSE_OPT1_HUMANITY`, and scenario 5 returns `IB_GROUPS_1_TO_5`.
 - A valid seeded student of each programme returns pass.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 1 Dec 2026:
+- `IGCSE_OPT1_HUMANITY` means at least one option is a Humanity, in any order.
+- IB choices are a list of course codes, with the level in each code.
+- 3 HL + 2 SL stays a hard fail until the Day 4c real import.
+- `IGCSE_PATHWAY_SCIENCE` flags only sciences from the other pathway.
+
+Assumption: a 4th HL's 3 extra lessons replace study periods, so 4 HL + 2 SL still totals 50.
+
+Open: the config offers English A Lang & Lit at HL only, but the real data is mostly SL.
+
 ## Day 7: Subject selection screen
 
 **Goal:** coordinators check and approve subject choices on screen.

@@ -3,7 +3,8 @@
 Each rule takes a Selection and returns findings. Messages are plain English for staff.
 """
 
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
 
 from app.config import Config, Programme
 from app.rules.base import Finding, rule
@@ -33,11 +34,31 @@ class Selection:
     cfg: Config
 
     def courses(self) -> list[Course]:
-        return [self.state.courses[c] for c in self.chosen if c in self.state.courses]
+        """The chosen courses. An IB course at a level that isn't offered stands in at the
+        level asked for, so only IB_LEVEL_OFFERED reports it, not every rule that counts."""
+        found = []
+        for code in self.chosen:
+            if code in self.state.courses:
+                found.append(self.state.courses[code])
+            elif (other := other_level(code, self.state)) and self.programme.ib:
+                level = code.rsplit("-", 1)[1]
+                lessons = (
+                    self.programme.ib.hl_lessons if level == "HL" else self.programme.ib.sl_lessons
+                )
+                found.append(replace(other, code=code, level=level, lessons=lessons))
+        return found
 
     def entities(self, *more: str) -> tuple[str, ...]:
         base = (self.who,) if self.who != "This student" else ()
         return (*base, *more)
+
+
+def other_level(code: str, state: State) -> Course | None:
+    """For an IB code at a level that isn't offered: the same course at the other level."""
+    m = re.fullmatch(r"(IB-[A-Z]+)-(HL|SL)", code)
+    if not m or code in state.courses:
+        return None
+    return state.courses.get(f"{m[1]}-{'SL' if m[2] == 'HL' else 'HL'}")
 
 
 def _languages(courses: list[Course]) -> set[str]:
@@ -57,7 +78,9 @@ def total_50(sel: Selection) -> list[Finding]:
         total += sel.programme.eal.lessons - sum(
             fixed.get(n, 0) for n in sel.programme.eal.replaces
         )
-    if total == cycle:
+    # ASSUMPTION (1 Dec 2026): a 4th HL's extra lessons replace study periods.
+    study = fixed.get("Study periods", 0)
+    if total == cycle or (sel.programme.ib and cycle < total <= cycle + study):
         return []
     return [
         Finding(f"{sel.who} has {total} lessons per cycle, not {cycle}.", sel.entities(*sel.chosen))
@@ -87,6 +110,8 @@ def one_language(sel: Selection) -> list[Finding]:
 def course_runs(sel: Selection) -> list[Finding]:
     findings = []
     for code in sel.chosen:
+        if other_level(code, sel.state):
+            continue  # IB_LEVEL_OFFERED explains it
         if code not in sel.state.courses:
             findings.append(Finding(f"{code} is not a course in this school.", (code,)))
         elif not sel.state.sets_of_course(code):

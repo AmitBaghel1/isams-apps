@@ -1,7 +1,7 @@
 """The rules engine: the only authority on whether a request is valid (AGENTS.md)."""
 
 from app.config import Config
-from app.rules import selection  # noqa: F401  (registers the selection rules)
+from app.rules import ib, igcse, selection  # noqa: F401  (registers the rules)
 from app.rules.base import REGISTRY, Report, Violation
 from app.rules.selection import Selection
 from app.selections import SelectionRequest
@@ -17,7 +17,10 @@ def run(kind: str, subject, cfg: Config, snapshot_version: int) -> Report:
             continue
         violations += [
             Violation(
-                rule=code, severity=setting.severity, message=f.message, entities=list(f.entities)
+                rule=code,
+                severity=f.severity or setting.severity,
+                message=f.message,
+                entities=list(f.entities),
             )
             for f in fn(subject)
         ]

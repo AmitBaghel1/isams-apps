@@ -18,6 +18,9 @@ Severity = Literal["hard", "soft", "info"]
 class Finding:
     message: str
     entities: tuple[str, ...]
+    # Only where config allows a case to be softer than the rule's usual severity
+    # (e.g. 4 HL + 2 SL under four_hl_allowed_with_override).
+    severity: Severity | None = None
 
 
 class Violation(BaseModel):
