@@ -3,9 +3,28 @@
 # PROTECTED: change only with the project owner's explicit approval (AGENTS.md).
 # Lines marked "ASSUMPTION" are demo placeholders, NOT confirmed school policy.
 
+# D4 PROVISIONAL (approved 30 Nov 2026): the language tiers. What each means is unconfirmed:
+# iSAMS names "FL" sets "First Language", but an outside analysis reads FL as "Foreign Language".
+tiers: [L1, L2, FL]
+
+# Tiers each language offers in G7-10, from the class lists. Indonesian and Malay share one set.
+# French, German, Japanese and Korean are cross-block (H) sets drawing from both G7-8 blocks.
+offered:
+  Chinese: [L1, L2, FL]
+  Spanish: [FL]
+  Hindi: [L2]
+  Indonesian/Malay: [L2]
+  Tamil: [L2]
+  French: [L1, FL]
+  German: [FL]
+  Japanese: [L1, FL]
+  Korean: [L1]
+
 # Approved Mother Tongue Languages. Singapore Citizens and PRs must take one of these,
 # or an approved MTL-in-lieu (rule LANG_MTL_SCPR).
 mtl: [Chinese, Malay, Tamil]
+# PROVISIONAL: any tier of an MTL language counts towards LANG_MTL_SCPR.
+mtl_counts_any_tier: true
 
 # ASSUMPTION: Hindi is the only MTL-in-lieu in the demo. Which languages MOE has approved
 # for the school's students, and who records each approval, is still to be confirmed.
@@ -15,9 +34,9 @@ mtl_in_lieu: [Hindi]
 # Taught in school sets (G7-8 language, IGCSE and FC Additional Language).
 school_languages: [Chinese, Malay, Tamil, Hindi, Indonesian, Spanish]
 
-# ASSUMPTION: home languages not on the school list, used for the demo school.
-# Taught through the Home Languages Programme by an external tutor, in the language block.
-home_languages: [Korean, Japanese, Vietnamese, Thai, French, German, Tagalog]
+# D5 (approved 30 Nov 2026): home languages are taught by school staff as L1/FL sets in the
+# cross-block language block (and as IB courses), not by external tutors.
+home_languages: [Korean, Japanese, French, German, Vietnamese]
 
 home_language_programme:
-  fee_applies: true   # "additional fees apply" badge (rule LANG_FEE_FLAG, info)
+  fee_applies: true   # ASSUMPTION: "additional fees apply" badge (rule LANG_FEE_FLAG, info)

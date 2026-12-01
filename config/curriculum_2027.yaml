@@ -28,6 +28,17 @@ programmes:
       - { name: Drama, lessons: 2 }
       - { name: Music, lessons: 2 }
       - { name: Design & Technology, lessons: 2 }
+    # D1 (approved 30 Nov 2026): banded. Bands are teaching groups; forms are pastoral
+    # and mixed across the bands of their block. Counts are the synthetic school's; the
+    # real counts come from the class lists. G7 has the same structure with fewer forms.
+    structure:
+      blocks: 2
+      bands_per_block: 5
+      banded: [Mathematics, Science, Geography, Physical Education,
+               "Faith, Philosophy & Wellbeing", Art, Drama, Design & Technology, Music,
+               English, History]
+    # D2 ASSUMPTION: EAL takes the English and History slots, so 7 + 3 = 10 lessons.
+    eal: { replaces: [English, History], lessons: 10 }
 
   IGCSE_A:
     name: IGCSE Pathway A (Single Sciences)
@@ -50,6 +61,8 @@ programmes:
            Physical Education, Computer Science, Design Technology]
       - { name: "Faith, Philosophy & Wellbeing", lessons: 2, examined: false }
       - { name: PE Core, lessons: 2, examined: false }
+    # D3 (approved 30 Nov 2026): in G9-10, EAL replaces English only (History is an option).
+    eal: &igcse_eal { replaces: [English Language + English Literature], lessons: 7 }
     option_rules: &igcse_option_rules
       first_from: [Economics, Geography, History, Religious Studies]   # 1st option is a Humanity
       later_from: *igcse_options
@@ -71,7 +84,12 @@ programmes:
         options: *igcse_options
       - { name: "Faith, Philosophy & Wellbeing", lessons: 2, examined: false }
       - { name: PE Core, lessons: 2, examined: false }
+    eal: *igcse_eal
     option_rules: *igcse_option_rules
+    # D6 OPEN: Core Skills runs alongside Co-ordinated Sciences for Pathway B, in addition
+    # to the 3 options. Its lesson count and place in the 50 lessons are unconfirmed.
+    support:
+      - { name: Core Skills, lessons: null }
 
   FC:
     name: Grade 10 Foundation Course (pre-IB)

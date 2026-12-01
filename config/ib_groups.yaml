@@ -27,6 +27,13 @@ courses:
   - { name: Japanese Language & Literature, groups: [1], levels: [SL], language: Japanese }
   - { name: Home Language Language & Literature, groups: [1], levels: [HL, SL], language: Home Language }
 
+  # D9 (approved 30 Nov 2026): found in the class lists; names UNCONFIRMED.
+  - { name: French Language & Literature, groups: [1], levels: [SL], language: French }
+  - { name: Korean Language & Literature, groups: [1], levels: [HL], language: Korean }
+  - { name: Vietnamese Literature, groups: [1], levels: [HL, SL], language: Vietnamese }
+  - { name: Japanese Literature, groups: [1], levels: [SL], language: Japanese }
+  - { name: Spanish Language & Literature, groups: [1], levels: [HL, SL], language: Spanish }
+
   # Group 2
   - { name: Chinese Mandarin B, groups: [2], levels: [HL, SL], language: Chinese }
   - { name: English B, groups: [2], levels: [HL], language: English }
@@ -37,6 +44,10 @@ courses:
   - { name: Malay B, groups: [2], levels: [SL], language: Malay }
   - { name: Tamil B, groups: [2], levels: [SL], language: Tamil }
   - { name: French ab initio, groups: [2], levels: [SL], language: French, ab_initio: true }
+  # D9 (approved 30 Nov 2026): found in the class lists (French B HL also in the clash plan).
+  - { name: Japanese B, groups: [2], levels: [HL, SL], language: Japanese }
+  - { name: French B, groups: [2], levels: [HL, SL], language: French }
+  - { name: Korean B, groups: [2], levels: [SL], language: Korean }
   - { name: Indonesian ab initio, groups: [2], levels: [SL], language: Indonesian, ab_initio: true }
   - { name: Mandarin ab initio, groups: [2], levels: [SL], language: Chinese, ab_initio: true }
   - { name: Spanish ab initio, groups: [2], levels: [SL], language: Spanish, ab_initio: true }

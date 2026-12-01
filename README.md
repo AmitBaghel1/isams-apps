@@ -44,7 +44,7 @@ npx supabase db reset
 docker compose run --rm api uv run --no-sync python -m seed.generate
 ```
 
-This builds the synthetic school from `config/*.yaml` with a fixed random seed: 600 students, 94 staff, 50 rooms and a clash-free timetable. It replaces everything and resets the snapshot to v1. Run it again after every `npx supabase db reset`, since the database tests expect a seeded school.
+This builds the synthetic school from `config/*.yaml` with a fixed random seed. It's modelled on the real school at its real size: about 1,360 students, 200 staff, 120 rooms and a clash-free timetable. It takes about a minute. It replaces everything and resets the snapshot to v1. Run it again after every `npx supabase db reset`, since the database tests expect a seeded school.
 
 ### 3. Start the API
 

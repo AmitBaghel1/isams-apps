@@ -19,6 +19,8 @@ def period_id(week: str, day: str, period: int) -> str:
 
 
 PERIODS = [period_id(week, day, p) for week, day in DAYS for p in range(1, 6)]
+# D8: one registration (tutor group) period a day, outside the 50 lessons.
+REG_PERIODS = [f"{week}-{day.upper()}-TG" for week, day in DAYS]
 OVERFLOW_TYPES = ["General", "Science Lab"]
 
 
@@ -43,7 +45,6 @@ class Teacher:
     max_per_cycle: int
     unavailable: set[str] = field(default_factory=set)
     is_external_tutor: bool = False
-    languages: list[str] = field(default_factory=list)  # Home Language tutors only
     busy: set[str] = field(default_factory=set)
 
 
@@ -70,8 +71,6 @@ def _teacher_for(sset, teachers: list[Teacher]) -> Teacher | None:
     for t in teachers:
         if sset.course.code not in t.can_teach:
             continue
-        if sset.home_language and sset.home_language not in t.languages:
-            continue
         if periods & (t.busy | t.unavailable) or len(t.busy) + len(periods) > t.max_per_cycle:
             continue
         days = [_day(p) for p in t.busy | periods]
@@ -89,7 +88,7 @@ def _rooms_for(sset, rooms: list[Room], specialist: dict[str, list[str]]) -> dic
     specialist capacity). ROOM_TYPE only covers specialist courses, so that breaks no rule.
     """
     types = specialist.get(sset.course.category, OVERFLOW_TYPES)
-    fits = [r for r in rooms if r.type in types and r.capacity >= len(sset.students)]
+    fits = [r for r in rooms if r.type in types and r.capacity >= sset.size]
     # A general room first, then the smallest that fits, so the big rooms stay free; the set
     # keeps its previous room where it can.
     fits.sort(key=lambda r: (r.type != "General", r.capacity, r.code))
@@ -104,20 +103,30 @@ def _rooms_for(sset, rooms: list[Room], specialist: dict[str, list[str]]) -> dic
 
 
 def place(sets: list, teachers: list[Teacher], rooms: list[Room], specialist: dict) -> None:
-    """Give every set (whose periods are already chosen) a teacher and rooms, or undo all."""
+    """Give every set (whose periods are already chosen) a teacher and rooms, or undo all.
+
+    A set that shares lessons with another (an IB SL set taught with its HL set) takes that
+    set's teacher and rooms for its periods, so it's placed after it.
+    """
     placed = []
-    # Most constrained first: tutors, specialist rooms, then the biggest sets.
+    # Most constrained first: specialist rooms, then the biggest sets; sharing sets last.
     order = sorted(
         sets,
         key=lambda s: (
-            not s.home_language,
+            s.shares_with is not None,
             s.course.category not in specialist,
-            -len(s.students),
+            -s.size,
             s.code,
         ),
     )
     try:
         for sset in order:
+            if sset.shares_with is not None:
+                host = sset.shares_with
+                assert host.teacher and set(sset.periods) <= set(host.periods), sset.code
+                sset.teacher, sset.rooms = host.teacher, {p: host.rooms[p] for p in sset.periods}
+                placed.append(sset)
+                continue
             teacher = _teacher_for(sset, teachers)
             by_period = _rooms_for(sset, rooms, specialist)
             if teacher is None or by_period is None:
@@ -135,8 +144,9 @@ def place(sets: list, teachers: list[Teacher], rooms: list[Room], specialist: di
 
 def unplace(sets: list) -> None:
     for sset in sets:
-        if sset.teacher:
-            sset.teacher.busy -= set(sset.periods)
-        for period, room in sset.rooms.items():
-            room.busy.discard(period)
+        if sset.shares_with is None:  # a sharing set's teacher and rooms belong to its host
+            if sset.teacher:
+                sset.teacher.busy -= set(sset.periods)
+            for period, room in sset.rooms.items():
+                room.busy.discard(period)
         sset.teacher, sset.rooms = None, {}

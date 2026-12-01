@@ -21,6 +21,7 @@ EXPECTED_TABLES = {
     "student_selections",
     "demo_users",
     "change_list",
+    "joint_sets",
 }
 
 

@@ -45,12 +45,35 @@ class IBSplit(Model):
     four_hl_allowed_with_override: bool = False
 
 
+class Structure(Model):
+    """G7-8 banding: bands are teaching groups; forms are pastoral."""
+
+    blocks: PositiveInt
+    bands_per_block: PositiveInt
+    banded: list[str]
+
+
+class EAL(Model):
+    replaces: list[str] = Field(min_length=1)
+    lessons: PositiveInt
+
+
+class SupportCourse(Model):
+    """Taught alongside the curriculum (e.g. Core Skills); not part of the 50-lesson total."""
+
+    name: str
+    lessons: PositiveInt | None = None  # None: unconfirmed
+
+
 class Programme(Model):
     name: str
     grades: list[int]
     components: list[Component]
     option_rules: OptionRules | None = None
     ib: IBSplit | None = None
+    structure: Structure | None = None
+    eal: EAL | None = None
+    support: list[SupportCourse] = []
 
     @computed_field
     @property
@@ -96,7 +119,10 @@ class HomeLanguageProgramme(Model):
 
 
 class Languages(Model):
+    tiers: list[str]
+    offered: dict[str, list[str]]  # language -> tiers taught in G7-10
     mtl: list[str]
+    mtl_counts_any_tier: bool
     mtl_in_lieu: list[str]
     school_languages: list[str]
     home_languages: list[str]

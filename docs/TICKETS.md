@@ -18,7 +18,8 @@ One ticket per day, worked one at a time. Commits go directly to `main`, with no
 | 2 | [Demo users, role switcher, scope enforcement](#day-2-demo-users-and-role-switcher) | — |
 | 3 | [Curriculum config and loader](#day-3-curriculum-config) | — |
 | 4 | [Seed generator and greedy timetabler](#day-4-seed-generator) | — |
-| 4b | [Import the real timetable exports](#day-4b-real-data-import) | — |
+| 4b | [Model changes for the real school structure](#day-4b-real-structure) | — |
+| 4c | [Import the real timetable exports](#day-4c-real-data-import) | — |
 | 5 | [Engine core and language rules](#day-5-engine-core) | 6 |
 | 6 | [IGCSE, FC and IB selection rules](#day-6-selection-rules) | 4, 5 |
 | 7 | [Subject selection screen](#day-7-subject-selection-screen) | 4, 5, 6 |
@@ -175,7 +176,26 @@ How the built school differs from the plan:
 - **Home Language tutors:** each takes at most 16 lessons and one block per cohort. Students beyond that take a school language.
 - **Teacher demo users:** linked to the teachers of 9CHE-1, 11ECOHL-1, 9MAT-1 and 9ENG-1, plus a part-time PE teacher.
 
-## Day 4b: Real data import
+## Day 4b: Real structure
+
+**Goal:** model the real school's structure, and rebuild the synthetic school to match it at the real size.
+
+**Plan:** [drafts/day-4b-proposal.md](drafts/day-4b-proposal.md). You approved it as drafted on 30 Nov 2026.
+
+**Scope:**
+- **Config:** language tiers (provisional), EAL, G7–8 banding, Core Skills as a support course, the new IB courses, and two new rules: `EAL_REPLACES` and `BAND_INTACT`.
+- **Schema:** a registration period (TG), `students.band`, `joint_sets`, and `sets.block_count`. The database's guard against double-booking is replaced by checks that know about joint sets.
+- **Synthetic school:**
+  - About 1,360 students: G7 has 200 in 8 forms, G8 has 235 in 10, and G9–12 are at real size.
+  - 120 rooms and about 200 staff.
+  - G7–8 use 2 blocks × 5 bands, with mixed forms, a language block (block sets plus cross-block H sets) and EAL.
+  - G9–10 block English with EAL.
+  - IB has 6 subject blocks where HL and SL share lessons, 3 HL-extension blocks, and whole-grade study and PE.
+  - Every form gets a tutor and room for TG.
+
+**Status:** completed and tested, awaiting your review.
+
+## Day 4c: Real data import
 
 **Goal:** load the school's real timetable into the same tables the synthetic seed fills, without names, and without the data leaving the machine.
 

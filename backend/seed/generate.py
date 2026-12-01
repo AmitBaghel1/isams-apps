@@ -3,15 +3,21 @@
 Run inside the API container:   uv run python -m seed.generate
 
 * A fixed random seed, so every run produces exactly the same school.
-* All people are made up; no real student or staff data is used (AGENTS.md).
+* All people are made up; no real student or staff data is used (AGENTS.md). The real school
+  is loaded separately from data/private/ (Day 4c); this school is for CI, tests and fallback.
 * Loading replaces the whole school in one transaction, clears every request, and resets the
   snapshot to version 1.
 
-Timetable structure (decision A, approved 29 Nov 2026; an ASSUMPTION, not school policy):
-* Fixed subjects are taught by class (~25 students); each class has its own times for them.
-* Choices are taught in blocks shared by the cohort: languages, IGCSE sciences and options,
-  and the IB blocks. IB is 3 HL blocks of 8 + 3 SL blocks of 5 + the core block of 11,
-  so a student's HL subjects come from the HL blocks.
+Structure (Day 4b, approved 30 Nov 2026), modelled on the real school at its real size:
+* G7-8: banded. 2 blocks x 5 bands; the banded subjects are taught to the band. Forms are
+  pastoral and mixed across the bands of their block. Languages run in one block per grade:
+  P/Q/R-style sets per block plus cross-block (H) sets. EAL replaces English and History.
+* G9-10: English is blocked across the year so EAL (which replaces it) can sit beside it;
+  sciences and options are blocks; Maths, FPW and PE Core are taught by class.
+* IB (ASSUMPTION, replaces the old HL/SL blocks): 6 subject blocks of 5 lessons where HL and
+  SL of a subject are taught together, 3 HL-extension blocks of 3, a study block, and TOK and
+  PE by class. That gives HL 8 lessons and SL 5.
+* Registration: one tutor-group period a day (TG), outside the 50 lessons.
 """
 
 import csv
@@ -29,7 +35,9 @@ from app.settings import settings
 from seed.names import FIRST_NAMES, SURNAMES
 from seed.timetabler import (
     DAY_NAMES,
+    OVERFLOW_TYPES,
     PERIODS,
+    REG_PERIODS,
     Room,
     Teacher,
     TimetableFailed,
@@ -40,88 +48,216 @@ from seed.timetabler import (
 SEED = 2027
 OUTPUT_DIR = Path(__file__).parent / "output"
 SET_TARGET = 25  # planned students per set
-IB_SET_TARGET = 24
+IB_GROUP_TARGET = 22  # HL + SL students taught together
 IB_FILL = 0.85  # IB sets ~85% full so placement has seats to find
+STUDY_HALL_TARGET = 130
 MAX_ATTEMPTS = 1500  # shared-block reshuffles per cohort
 MAX_RESTARTS = 30  # whole-timetable restarts when a cohort gets squeezed out
 CLASS_TRIES = 500  # subject-order reshuffles for one class before restarting
 PART_TIME_MAX_PER_CYCLE = 30  # synthetic: part-timers work 4 days a week
-# Each Home Language tutor takes at most this many lessons, so their blocks can still be
-# placed without clashing across cohorts. Students beyond it take a school language.
-TUTOR_BOOKING_CAP = 16
 
 ABBR = {
     # G7-8, IGCSE, FC
-    "English": "ENG", "Mathematics": "MAT", "Science": "SCI", "Physical Education": "PE",
-    "Geography": "GEO", "History": "HIS", "Faith, Philosophy & Wellbeing": "FPW", "Art": "ART",
-    "Drama": "DRA", "Music": "MUS", "Design & Technology": "DT",
-    "English Language + English Literature": "ENG", "Biology": "BIO", "Chemistry": "CHE",
-    "Physics": "PHY", "Coordinated Sciences (double award)": "COS", "Economics": "ECO",
-    "Religious Studies": "RS", "Computer Science": "CS", "Design Technology": "DT",
-    "PE Core": "PEC", "Science (Physics, Chemistry, Biology)": "SCI",
-    "English (Literature and Language)": "ENG", "Humanities: Global Perspectives": "GP",
-    "Humanities: History": "HIS", "Wellbeing / Religious Education": "WRE",
-    "Theory of Knowledge": "TOK", "Study periods": "STU",
-    # Languages
-    "Chinese": "CHI", "Malay": "MAL", "Tamil": "TAM", "Hindi": "HIN", "Indonesian": "IND",
-    "Spanish": "SPA", "Home Language": "HOME",
+    "English": "ENG",
+    "Mathematics": "MAT",
+    "Science": "SCI",
+    "Physical Education": "PE",
+    "Geography": "GEO",
+    "History": "HIS",
+    "Faith, Philosophy & Wellbeing": "FPW",
+    "Art": "ART",
+    "Drama": "DRA",
+    "Music": "MUS",
+    "Design & Technology": "DT",
+    "English Language + English Literature": "ENG",
+    "Biology": "BIO",
+    "Chemistry": "CHE",
+    "Physics": "PHY",
+    "Coordinated Sciences (double award)": "COS",
+    "Economics": "ECO",
+    "Religious Studies": "RS",
+    "Computer Science": "CS",
+    "Design Technology": "DT",
+    "PE Core": "PEC",
+    "Science (Physics, Chemistry, Biology)": "SCI",
+    "English (Literature and Language)": "ENG",
+    "Humanities: Global Perspectives": "GP",
+    "Humanities: History": "HIS",
+    "Wellbeing / Religious Education": "WRE",
+    "Theory of Knowledge": "TOK",
+    "Study periods": "STU",
     # IB
-    "English Literature": "ENGLIT", "Indonesian Literature": "INDLIT",
-    "English Language & Literature": "ENGLL", "Chinese Language & Literature": "CHILL",
-    "Japanese Language & Literature": "JPNLL", "Home Language Language & Literature": "HOMELL",
-    "Chinese Mandarin B": "CHIB", "English B": "ENGB", "Spanish B": "SPAB",
-    "Home Language B": "HOMEB", "Hindi B": "HINB", "Indonesian B": "INDB", "Malay B": "MALB",
-    "Tamil B": "TAMB", "French ab initio": "FREAI", "Indonesian ab initio": "INDAI",
-    "Mandarin ab initio": "MANAI", "Spanish ab initio": "SPAAI",
-    "Business & Management": "BM", "Psychology": "PSY",
-    "Environmental Systems & Societies": "ESS", "Sports Exercise & Health Science": "SEHS",
+    "English Literature": "ENGLIT",
+    "Indonesian Literature": "INDLIT",
+    "English Language & Literature": "ENGLL",
+    "Chinese Language & Literature": "CHILL",
+    "Japanese Language & Literature": "JPNLL",
+    "Home Language Language & Literature": "HOMELL",
+    "French Language & Literature": "FRELL",
+    "Korean Language & Literature": "KORLL",
+    "Vietnamese Literature": "VIELIT",
+    "Japanese Literature": "JPNLIT",
+    "Spanish Language & Literature": "SPALL",
+    "Chinese Mandarin B": "CHIB",
+    "English B": "ENGB",
+    "Spanish B": "SPAB",
+    "Home Language B": "HOMEB",
+    "Hindi B": "HINB",
+    "Indonesian B": "INDB",
+    "Malay B": "MALB",
+    "Tamil B": "TAMB",
+    "Japanese B": "JPNB",
+    "French B": "FREB",
+    "Korean B": "KORB",
+    "French ab initio": "FREAI",
+    "Indonesian ab initio": "INDAI",
+    "Mandarin ab initio": "MANAI",
+    "Spanish ab initio": "SPAAI",
+    "Business & Management": "BM",
+    "Psychology": "PSY",
+    "Environmental Systems & Societies": "ESS",
+    "Sports Exercise & Health Science": "SEHS",
     "Mathematics Analysis & Approaches": "MAA",
-    "Mathematics Applications & Interpretation": "MAI", "Theatre": "THE", "Visual Art": "VA",
-}  # fmt: skip
+    "Mathematics Applications & Interpretation": "MAI",
+    "Theatre": "THE",
+    "Visual Art": "VA",
+}
+
+# Short codes for the tiered languages of G7-10 (config: languages.offered).
+LANG3 = {
+    "Chinese": "CHI",
+    "Spanish": "SPA",
+    "Hindi": "HIN",
+    "Indonesian/Malay": "INM",
+    "Tamil": "TAM",
+    "French": "FRE",
+    "German": "GER",
+    "Japanese": "JPN",
+    "Korean": "KOR",
+}
+CROSS_BLOCK = {"French", "German", "Japanese", "Korean"}  # H sets draw from both G7-8 blocks
 
 DEPARTMENT = {
-    "ENG": "English", "ENGLIT": "English", "ENGLL": "English", "ENGB": "English",
-    "MAT": "Mathematics", "MAA": "Mathematics", "MAI": "Mathematics",
-    "SCI": "Science", "BIO": "Science", "CHE": "Science", "PHY": "Science", "COS": "Science",
+    "ENG": "English",
+    "ENGLIT": "English",
+    "ENGLL": "English",
+    "ENGB": "English",
+    "MAT": "Mathematics",
+    "MAA": "Mathematics",
+    "MAI": "Mathematics",
+    "SCI": "Science",
+    "BIO": "Science",
+    "CHE": "Science",
+    "PHY": "Science",
+    "COS": "Science",
     "SEHS": "Science",
-    "GEO": "Humanities", "HIS": "Humanities", "ECO": "Humanities", "RS": "Humanities",
-    "GP": "Humanities", "BM": "Humanities", "PSY": "Humanities", "ESS": "Humanities",
-    "FPW": "Wellbeing", "WRE": "Wellbeing", "TOK": "Wellbeing", "STU": "Wellbeing",
-    "PE": "Physical Education", "PEC": "Physical Education",
-    "ART": "Art", "VA": "Art", "MUS": "Music", "DRA": "Drama", "THE": "Drama",
-    "DT": "Design & Technology", "CS": "Computer Science",
-    "CHI": "Chinese", "CHILL": "Chinese", "CHIB": "Chinese", "MANAI": "Chinese",
-    "MAL": "Malay", "MALB": "Malay", "TAM": "Tamil", "TAMB": "Tamil", "HIN": "Hindi",
-    "HINB": "Hindi", "IND": "Indonesian", "INDLIT": "Indonesian", "INDB": "Indonesian",
-    "INDAI": "Indonesian", "SPA": "Spanish", "SPAB": "Spanish", "SPAAI": "Spanish",
-    "FREAI": "French", "JPNLL": "Japanese",
-    "HOME": "Home Languages", "HOMELL": "Home Languages", "HOMEB": "Home Languages",
-}  # fmt: skip
+    "GEO": "Humanities",
+    "HIS": "Humanities",
+    "ECO": "Humanities",
+    "RS": "Humanities",
+    "GP": "Humanities",
+    "BM": "Humanities",
+    "PSY": "Humanities",
+    "ESS": "Humanities",
+    "FPW": "Wellbeing",
+    "WRE": "Wellbeing",
+    "TOK": "Wellbeing",
+    "STU": "Wellbeing",
+    "PE": "Physical Education",
+    "PEC": "Physical Education",
+    "ART": "Art",
+    "VA": "Art",
+    "MUS": "Music",
+    "DRA": "Drama",
+    "THE": "Drama",
+    "DT": "Design & Technology",
+    "CS": "Computer Science",
+    "CHI": "Chinese",
+    "CHILL": "Chinese",
+    "CHIB": "Chinese",
+    "MANAI": "Chinese",
+    "INM": "Indonesian/Malay",
+    "MALB": "Indonesian/Malay",
+    "INDLIT": "Indonesian/Malay",
+    "INDB": "Indonesian/Malay",
+    "INDAI": "Indonesian/Malay",
+    "TAM": "Tamil",
+    "TAMB": "Tamil",
+    "HIN": "Hindi",
+    "HINB": "Hindi",
+    "SPA": "Spanish",
+    "SPAB": "Spanish",
+    "SPAAI": "Spanish",
+    "SPALL": "Spanish",
+    "FRE": "French",
+    "FREAI": "French",
+    "FREB": "French",
+    "FRELL": "French",
+    "GER": "German",
+    "JPN": "Japanese",
+    "JPNLL": "Japanese",
+    "JPNB": "Japanese",
+    "JPNLIT": "Japanese",
+    "KOR": "Korean",
+    "KORLL": "Korean",
+    "KORB": "Korean",
+    "VIELIT": "Vietnamese",
+    "HOMELL": "Home Languages",
+    "HOMEB": "Home Languages",
+    "EAL": "EAL",
+    "REG": "Pastoral",
+}
 
 # Room-type categories; must match the keys of thresholds.specialist_rooms in rules.yaml.
 CATEGORY = {
-    "SCI": "Science", "BIO": "Science", "CHE": "Science", "PHY": "Science", "COS": "Science",
-    "SEHS": "Science", "DT": "Design & Technology", "ART": "Art", "VA": "Art", "MUS": "Music",
-    "DRA": "Drama", "THE": "Drama", "CS": "Computer Science", "PE": "Physical Education",
+    "SCI": "Science",
+    "BIO": "Science",
+    "CHE": "Science",
+    "PHY": "Science",
+    "COS": "Science",
+    "SEHS": "Science",
+    "DT": "Design & Technology",
+    "ART": "Art",
+    "VA": "Art",
+    "MUS": "Music",
+    "DRA": "Drama",
+    "THE": "Drama",
+    "CS": "Computer Science",
+    "PE": "Physical Education",
     "PEC": "Physical Education",
-}  # fmt: skip
-
-LANGUAGE_OF = {"CHI": "Chinese", "MAL": "Malay", "TAM": "Tamil", "HIN": "Hindi",
-               "IND": "Indonesian", "SPA": "Spanish"}  # fmt: skip
-
-HOME_CODE = {"Korean": "KOR", "Japanese": "JPN", "Vietnamese": "VIE", "Thai": "THA",
-             "French": "FRE", "German": "GER", "Tagalog": "TGL"}  # fmt: skip
-
-TUTORS = [("HT01", ["Korean"]), ("HT02", ["Japanese"]), ("HT03", ["Vietnamese"]),
-          ("HT04", ["Thai"]), ("HT05", ["French", "German"]), ("HT06", ["Tagalog"])]  # fmt: skip
+}
 
 # IGCSE option block menus: O1 holds the Humanities (1st option); Pathway B's 3rd option
 # sits in S3 while Pathway A has Physics there.
 O2_MENU = ["Art", "Drama", "Music", "Physical Education", "Computer Science", "Design Technology"]
 S3_MENU = ["Economics", "Geography", "History", "Computer Science"]
 
-PART_TIME_DEPARTMENTS = ["Physical Education", "Mathematics", "English", "Science",
-                         "Humanities", "Chinese"]  # fmt: skip
+# IB: which HL-extension block each subject block uses. A student takes exactly one HL from
+# each pair, so 3 HL. Pairs follow the real HL pattern (mostly G3/G4 sciences and humanities).
+HL_PAIRS = {"X1": ("B1", "B3"), "X2": ("B2", "B4"), "X3": ("B5", "B6")}
+HL_BLOCK = {b: x for x, pair in HL_PAIRS.items() for b in pair}
+
+PART_TIME_DEPARTMENTS = [
+    "Physical Education",
+    "Mathematics",
+    "English",
+    "Science",
+    "Humanities",
+    "Chinese",
+]
+
+# Cohorts at the real school's size: (code, grade, kind, students, classes, forms).
+# G7-8 classes are bands; G7 has the same structure as G8 with fewer forms.
+COHORTS = [
+    ("G7", 7, "G78", 200, 10, 8),
+    ("G8", 8, "G78", 235, 10, 10),
+    ("G9", 9, "IGCSE", 216, 9, 9),
+    ("G10I", 10, "IGCSE", 188, 8, 8),
+    ("G10F", 10, "FC", 40, 2, 2),
+    ("G11", 11, "IBDP", 250, 12, 12),
+    ("G12", 12, "IBDP", 235, 12, 12),
+]
+BAND_LETTERS = "PQRSTUVWXY"
 
 
 # ---------------------------------------------------------------- records
@@ -139,6 +275,7 @@ class Course:
     ib_groups: list[int] = field(default_factory=list)
     examined: bool = True
     language: str | None = None
+    home_language: bool = False  # taught as part of the Home Languages Programme
 
     @property
     def category(self) -> str:
@@ -146,7 +283,7 @@ class Course:
 
     @property
     def language_type(self) -> str | None:
-        if self.subject.startswith("HOME"):
+        if self.home_language:
             return "home_language_programme"
         return "school" if self.language else None
 
@@ -162,9 +299,18 @@ class Student:
     mtl_status: str
     home_language: str | None
     cohort: str
-    class_no: int = 0
-    tutor_group: str = ""
-    picks: dict[str, tuple[str, str | None]] = field(default_factory=dict)  # column -> course
+    class_no: int = 0  # band (G7-8) or class
+    form: int = 0
+    eal: bool = False
+    picks: dict[str, str] = field(default_factory=dict)  # column -> course code
+
+    @property
+    def band(self) -> str | None:
+        return BAND_LETTERS[self.class_no - 1] if self.programme == "G78" else None
+
+    @property
+    def tutor_group(self) -> str:
+        return f"{self.grade}{'F' if self.programme == 'FC' else ''}R{self.form}"
 
 
 @dataclass
@@ -173,13 +319,20 @@ class SchoolSet:
     course: Course
     grade: int
     cohort: str
-    column: str | None  # shared block column, or None for a class set
+    column: str | None  # shared block column; None for a class set or a form
     class_no: int | None
-    home_language: str | None  # Home Language tutor sets only
     students: list[str] = field(default_factory=list)
     periods: list[str] = field(default_factory=list)
     teacher: Teacher | None = None
     rooms: dict[str, Room] = field(default_factory=dict)  # period -> room for that lesson
+    shares_with: "SchoolSet | None" = None  # an IB SL set taught with this HL set
+    sharers: list["SchoolSet"] = field(default_factory=list)
+    follows: tuple[str, ...] = ()  # EAL: takes the periods of these class courses
+
+    @property
+    def size(self) -> int:
+        """Students in the room: this set's plus any set taught with it."""
+        return len(self.students) + sum(len(s.students) for s in self.sharers)
 
     @property
     def room(self) -> Room:
@@ -198,7 +351,7 @@ class SchoolSet:
 
     @property
     def min_size(self) -> int:
-        return 1 if self.home_language else min(8, self.capacity)  # ASSUMPTION threshold
+        return min(8, self.capacity)  # ASSUMPTION threshold
 
 
 @dataclass
@@ -208,9 +361,10 @@ class Cohort:
     kind: str  # G78 | IGCSE | FC | IBDP
     size: int
     classes: int
+    forms: int
     shared: list[tuple[str, int]]  # block columns in carve order
-    class_courses: list[str]  # course codes taught by class
-    composite: dict[str, list[str]] = field(default_factory=dict)  # SC = S1 + S2
+    class_courses: list[str]  # course codes taught by class (or band)
+    composite: dict[str, list[str]] = field(default_factory=dict)  # e.g. SC = S1 + S2
 
 
 @dataclass
@@ -225,6 +379,10 @@ class School:
     blocks: dict[str, tuple[int, list[str]]]  # code -> (grade, periods)
     demo_links: dict[str, str]  # demo username -> teacher code
 
+    @property
+    def joint(self) -> list[tuple[SchoolSet, SchoolSet]]:
+        return [(s.shares_with, s) for s in self.sets if s.shares_with is not None]
+
 
 # ---------------------------------------------------------------- courses
 
@@ -232,43 +390,97 @@ class School:
 def build_courses(cfg: Config) -> dict[str, Course]:
     courses: dict[str, Course] = {}
     prog = cfg.curriculum.programmes
+    home = set(cfg.languages.home_languages)
 
-    def add(prefix, name, programmes, lessons, *, set_prefix="", level="none", groups=(),
-            examined=True, language=None) -> None:  # fmt: skip
-        subject = ABBR[name]
-        suffix = {"HL": "HL", "SL": "SL", "ab_initio": "SL"}.get(level, "")
-        code = f"{prefix}-{subject}" + (f"-{suffix}" if suffix else "")
-        courses[code] = Course(code, name, list(programmes), lessons, subject,
-                               f"{set_prefix}{subject}{suffix}", level, list(groups), examined,
-                               language or LANGUAGE_OF.get(subject))  # fmt: skip
+    def add(code, name, programmes, lessons, subject, set_part, **kw) -> None:
+        if code in courses:
+            courses[code].programme_codes += [
+                p for p in programmes if p not in courses[code].programme_codes
+            ]
+            return
+        courses[code] = Course(code, name, list(programmes), lessons, subject, set_part, **kw)
 
-    for comp in prog["G78"].components:
-        for name in comp.options or [comp.name]:
-            add("G78", name, ["G78"], comp.lessons, examined=comp.examined)
+    def languages(prefix, programmes, lessons, set_prefix="") -> None:
+        for lang, tiers in cfg.languages.offered.items():
+            for tier in tiers:
+                code3 = LANG3[lang]
+                add(
+                    f"{prefix}-{code3}-{tier}",
+                    f"{lang} ({tier})",
+                    programmes,
+                    lessons,
+                    code3,
+                    f"{set_prefix}{tier}{code3}",
+                    language=lang,
+                    home_language=lang in home and tier == "L1",
+                )
 
-    for code in ("IGCSE_A", "IGCSE_B"):
-        for comp in prog[code].components:
+    def fixed(prefix, programme, set_prefix="") -> None:
+        for comp in prog[programme].components:
+            if comp.name in ("Language", "Additional Language"):
+                continue
             for name in comp.options or [comp.name]:
-                full = f"IG-{ABBR[name]}"
-                if full in courses:
-                    courses[full].programme_codes.append(code)
-                else:
-                    add("IG", name, [code], comp.lessons, examined=comp.examined)
+                add(
+                    f"{prefix}-{ABBR[name]}",
+                    name,
+                    [programme],
+                    comp.lessons,
+                    ABBR[name],
+                    f"{set_prefix}{ABBR[name]}",
+                    examined=comp.examined,
+                )
 
-    for comp in prog["FC"].components:
-        for name in comp.options or [comp.name]:
-            add("FC", name, ["FC"], comp.lessons, set_prefix="FC", examined=comp.examined)
+    def lang_lessons(programme) -> int:
+        return next(
+            c.lessons
+            for c in prog[programme].components
+            if c.name in ("Language", "Additional Language")
+        )
+
+    fixed("G78", "G78")
+    languages("G78", ["G78"], lang_lessons("G78"))
+    for code in ("IGCSE_A", "IGCSE_B"):
+        fixed("IG", code)
+        languages("IG", [code], lang_lessons(code))
+    fixed("FC", "FC", set_prefix="FC")
+    languages("FC", ["FC"], lang_lessons("FC"), set_prefix="FC")
+    for prefix, programmes, key in (
+        ("G78", ["G78"], "G78"),
+        ("IG", ["IGCSE_A", "IGCSE_B"], "IGCSE_A"),
+    ):
+        eal = prog[key].eal
+        assert eal, f"{key}: EAL is configured (D2/D3)"
+        add(f"{prefix}-EAL", "EAL", programmes, eal.lessons, "EAL", "EAL")
 
     ib = prog["IBDP"].ib
     assert ib
     for c in cfg.ib.courses:
         for level in c.levels:
             lvl = "ab_initio" if c.ab_initio else level
-            lessons = ib.hl_lessons if level == "HL" else ib.sl_lessons
-            add("IB", c.name, ["IBDP"], lessons, level=lvl, groups=c.groups,
-                language=c.language)  # fmt: skip
+            suffix = "SL" if level == "SL" else "HL"
+            add(
+                f"IB-{ABBR[c.name]}-{suffix}",
+                c.name,
+                ["IBDP"],
+                ib.hl_lessons if level == "HL" else ib.sl_lessons,
+                ABBR[c.name],
+                f"{ABBR[c.name]}{suffix}",
+                level=lvl,
+                ib_groups=list(c.groups),
+                language=c.language,
+                home_language=c.language in home and 1 in c.groups,
+            )
     for comp in prog["IBDP"].components:
-        add("IB", comp.name, ["IBDP"], comp.lessons, examined=comp.examined)
+        add(
+            f"IB-{ABBR[comp.name]}",
+            comp.name,
+            ["IBDP"],
+            comp.lessons,
+            ABBR[comp.name],
+            ABBR[comp.name],
+            examined=comp.examined,
+        )
+    add("REG", "Registration", list(prog), len(REG_PERIODS), "REG", "REG", examined=False)
     return courses
 
 
@@ -286,59 +498,49 @@ def build_cohorts(cfg: Config) -> list[Cohort]:
         return next(c.lessons for c in prog[programme].components if c.name == name)
 
     def fixed(programme: str, prefix: str, skip: frozenset[str] = frozenset()) -> list[str]:
-        return [f"{prefix}-{ABBR[c.name]}" for c in prog[programme].components
-                if not c.options and c.name not in skip]  # fmt: skip
+        return [
+            f"{prefix}-{ABBR[c.name]}"
+            for c in prog[programme].components
+            if not c.options and c.name not in skip
+        ]
 
     g78 = [("LANG", lessons("G78", "Language"))]
-    sciences = frozenset({"Biology", "Chemistry", "Physics"})
-    igcse = [("LANG", lessons("IGCSE_A", "Additional Language")),
-             ("S1", 5), ("S2", 5), ("S3", 5), ("O1", 5), ("O2", 5)]  # fmt: skip
+    english = "English Language + English Literature"
+    igcse = [
+        ("LANG", lessons("IGCSE_A", "Additional Language")),
+        ("ENG", lessons("IGCSE_A", english)),
+        ("S1", 5),
+        ("S2", 5),
+        ("S3", 5),
+        ("O1", 5),
+        ("O2", 5),
+    ]
+    igcse_class = fixed("IGCSE_A", "IG", frozenset({"Biology", "Chemistry", "Physics", english}))
     fc = [("LANG", lessons("FC", "Additional Language")), ("ARTS", lessons("FC", "The Arts"))]
     ib = prog["IBDP"].ib
     assert ib
-    # Study periods are one supervised study hall per grade (the library), not by class.
-    study = lessons("IBDP", "Study periods")
+    extension = ib.hl_lessons - ib.sl_lessons
     ibdp = (
-        [(f"HL{n}", ib.hl_lessons) for n in (1, 2, 3)]
-        + [(f"SL{n}", ib.sl_lessons) for n in (1, 2, 3)]
-        + [("STU", study)]
+        [(f"B{n}", ib.sl_lessons) for n in range(1, 7)]
+        + [(x, extension) for x in HL_PAIRS]
+        + [("STU", lessons("IBDP", "Study periods")), ("PE", lessons("IBDP", "Physical Education"))]
     )
-    sc = {"SC": ["S1", "S2"]}
+    ib_composite = {f"{b}{x}": [b, x] for x, pair in HL_PAIRS.items() for b in pair}
+    # Study and PE are whole-grade blocks (library and sports halls); TOK is taught by class.
+    ib_class = fixed("IBDP", "IB", frozenset({"Study periods", "Physical Education"}))
+    shapes = {
+        "G78": (g78, fixed("G78", "G78"), {}),
+        "IGCSE": (igcse, igcse_class, {"SC": ["S1", "S2"]}),
+        "FC": (fc, fixed("FC", "FC"), {}),
+        "IBDP": (ibdp, ib_class, ib_composite),
+    }
     return [
-        Cohort("G7", 7, "G78", 100, 4, g78, fixed("G78", "G78")),
-        Cohort("G8", 8, "G78", 100, 4, g78, fixed("G78", "G78")),
-        Cohort("G9", 9, "IGCSE", 100, 4, igcse, fixed("IGCSE_A", "IG", sciences), sc),
-        Cohort("G10I", 10, "IGCSE", 60, 3, igcse, fixed("IGCSE_A", "IG", sciences), sc),
-        Cohort("G10F", 10, "FC", 40, 2, fc, fixed("FC", "FC")),
-        Cohort("G11", 11, "IBDP", 100, 4, ibdp, fixed("IBDP", "IB", frozenset({"Study periods"}))),
-        Cohort("G12", 12, "IBDP", 100, 4, ibdp, fixed("IBDP", "IB", frozenset({"Study periods"}))),
+        Cohort(code, grade, kind, size, classes, forms, *shapes[kind])
+        for code, grade, kind, size, classes, forms in COHORTS
     ]
 
 
 # ---------------------------------------------------------------- students
-
-
-class TutorBook:
-    """Caps each Home Language tutor's load so their blocks can still fit in the cycle."""
-
-    def __init__(self, max_per_cycle: int):
-        self.max = max_per_cycle
-        self.load: dict[str, int] = defaultdict(int)
-        self.booked: dict[tuple[str, str, str], str] = {}  # (tutor, cohort, column) -> language
-
-    def reserve(self, language: str, cohort: str, column: str, lessons: int) -> bool:
-        tutor = next(code for code, langs in TUTORS if language in langs)
-        key = (tutor, cohort, column)
-        if key in self.booked:
-            # A tutor teaches one language per block (HT05 covers French and German).
-            return self.booked[key] == language
-        if any(t == tutor and c == cohort for t, c, _ in self.booked):
-            return False  # one block per tutor per cohort keeps their blocks placeable
-        if self.load[tutor] + lessons > self.max:
-            return False
-        self.load[tutor] += lessons
-        self.booked[key] = language
-        return True
 
 
 def language_profile(rng: random.Random, cfg: Config) -> tuple[str, str, str]:
@@ -348,161 +550,316 @@ def language_profile(rng: random.Random, cfg: Config) -> tuple[str, str, str]:
     if residency != "International":
         if rng.random() < 0.08:  # MTL-in-lieu (Hindi is the assumed in-lieu language)
             return residency, "MTL-in-lieu", rng.choice(cfg.languages.mtl_in_lieu)
-        return residency, "MTL", rng.choices(cfg.languages.mtl, weights=[60, 25, 15])[0]
-    if rng.random() < 0.375:  # ~15% of all students: a home language not on the school list
-        return residency, "Not applicable", rng.choice(cfg.languages.home_languages)
-    return residency, "Not applicable", rng.choice(["English", "Indonesian", "Spanish"])
+        return residency, "MTL", rng.choices(cfg.languages.mtl, weights=[75, 15, 10])[0]
+    if rng.random() < 0.12:  # a home language taught through the Home Languages Programme
+        home = rng.choices(cfg.languages.home_languages, weights=[35, 30, 15, 10, 10])[0]
+        return residency, "Not applicable", home
+    return (
+        residency,
+        "Not applicable",
+        rng.choices(
+            ["English", "Chinese", "Indonesian", "Spanish", "Hindi"], weights=[40, 30, 15, 10, 5]
+        )[0],
+    )
 
 
-def school_language(s: Student, rng, cfg, tutors: TutorBook, lang_lessons: int):
-    """The language slot (G7-8, IGCSE, FC): (language name, home language or None)."""
-    if s.mtl_status in ("MTL", "MTL-in-lieu"):
-        return s.home_language, None
-    hl = s.home_language
-    if (hl and hl in cfg.languages.home_languages and rng.random() < 0.6
-            and tutors.reserve(hl, s.cohort, "LANG", lang_lessons)):  # fmt: skip
-        return "Home Language", hl
-    if hl in cfg.languages.school_languages:
-        return hl, None
-    return rng.choice(["Spanish", "Indonesian", "Chinese"]), None
+def school_language(s: Student, rng: random.Random, cfg: Config) -> tuple[str, str]:
+    """The language slot of G7-10: (language, tier), from what languages.offered allows."""
+    offered = cfg.languages.offered
+    hl = s.home_language or "English"
+    if hl == "Chinese":
+        tier = rng.choices(["L1", "L2", "FL"], weights=[25, 60, 15])[0]
+        return "Chinese", tier if s.mtl_status == "MTL" else "L1"
+    if hl in ("Malay", "Indonesian"):
+        return "Indonesian/Malay", "L2"
+    if hl in ("Tamil", "Hindi"):
+        return hl, "L2"
+    if hl in offered:  # home languages taught in school (French, German, Japanese, Korean)
+        return hl, offered[hl][0]
+    if hl == "Spanish":
+        return "Spanish", "FL"
+    return rng.choices([("Chinese", "FL"), ("Spanish", "FL")], weights=[60, 40])[0]
 
 
-def ib_picks(s: Student, rng: random.Random, cfg: Config, tutors: TutorBook) -> None:
+B1_MENU = {
+    "English Language & Literature": 60,
+    "English Literature": 20,
+    "Indonesian Literature": 3,
+    "Spanish Language & Literature": 2,
+}
+B2_MENU = {
+    "Spanish ab initio": 30,
+    "Spanish B": 12,
+    "French ab initio": 10,
+    "French B": 6,
+    "English B": 12,
+    "Mandarin ab initio": 5,
+}
+B3_MENU = {
+    "Economics": 30,
+    "Psychology": 20,
+    "Business & Management": 20,
+    "History": 10,
+    "Geography": 8,
+    "Environmental Systems & Societies": 12,
+}
+B4_MENU = {
+    "Biology": 30,
+    "Chemistry": 28,
+    "Physics": 18,
+    "Computer Science": 8,
+    "Sports Exercise & Health Science": 6,
+    "Design Technology": 4,
+}
+B5_MENU = {"Mathematics Analysis & Approaches": 60, "Mathematics Applications & Interpretation": 40}
+B6_MENU = {
+    "Visual Art": 5,
+    "Music": 4,
+    "Theatre": 4,
+    "Economics": 10,
+    "Business & Management": 8,
+    "Psychology": 8,
+    "Biology": 10,
+    "Chemistry": 8,
+    "Physics": 6,
+    "Computer Science": 4,
+    "Geography": 4,
+    "History": 4,
+}
+HOME_G1 = {
+    "Korean": "Korean Language & Literature",
+    "Japanese": "Japanese Language & Literature",
+    "French": "French Language & Literature",
+    "Vietnamese": "Vietnamese Literature",
+}
+HOME_G2 = {"Korean": "Korean B", "Japanese": "Japanese B", "French": "French B"}
+MTL_G2 = {
+    "Chinese": "Chinese Mandarin B",
+    "Malay": "Malay B",
+    "Tamil": "Tamil B",
+    "Hindi": "Hindi B",
+}
+
+
+def ib_picks(s: Student, rng: random.Random, cfg: Config) -> None:
+    """Six subjects, one per block; one HL from each HL pair (3 HL + 3 SL)."""
+    info = {c.name: c for c in cfg.ib.courses}
+
+    def pick(menu: dict[str, int], exclude: frozenset[str] | set[str] = frozenset()) -> str:
+        names = [n for n in menu if n not in exclude]
+        return rng.choices(names, weights=[menu[n] for n in names])[0]
+
     hl, mtl = s.home_language, s.mtl_status
-    home = hl in cfg.languages.home_languages
-    g1_home = home and rng.random() < 0.5 and tutors.reserve(hl, s.cohort, "HL1", 8)
-    if g1_home:
-        g1 = "Home Language Language & Literature"
-    elif mtl == "MTL" and hl == "Chinese" and rng.random() < 0.4:
-        g1 = "Chinese Language & Literature"
-    elif hl == "Indonesian" and rng.random() < 0.5:
-        g1 = "Indonesian Literature"
+    for _ in range(200):
+        blocks = {}
+        # Group 1 and Group 2, keeping MTL (SC/PR) and the home language in mind.
+        if hl in HOME_G1 and rng.random() < 0.5:
+            blocks["B1"] = HOME_G1[hl]
+        elif hl == "Chinese" and rng.random() < 0.35:
+            blocks["B1"] = "Chinese Language & Literature"
+        else:
+            blocks["B1"] = pick(B1_MENU)
+        g1_lang = info[blocks["B1"]].language
+        if mtl in ("MTL", "MTL-in-lieu") and blocks["B1"] != "Chinese Language & Literature":
+            assert hl
+            blocks["B2"] = MTL_G2[hl]
+        elif hl in HOME_G2 and blocks["B1"] != HOME_G1.get(hl) and rng.random() < 0.6:
+            blocks["B2"] = HOME_G2[hl]
+        elif hl == "Chinese" and blocks["B1"] != "Chinese Language & Literature":
+            blocks["B2"] = "Chinese Mandarin B"
+        else:
+            # No ab initio in the student's own language; never the Group 1 language twice.
+            blocks["B2"] = pick(B2_MENU, {n for n in B2_MENU if info[n].language in (hl, g1_lang)})
+        blocks["B3"] = pick(B3_MENU)
+        blocks["B4"] = pick(B4_MENU)
+        blocks["B5"] = pick(B5_MENU)
+        blocks["B6"] = pick(B6_MENU, {blocks["B3"], blocks["B4"]})
+        # One HL per pair, where the course offers HL; weights follow the real HL pattern.
+        levels = {}
+        for first, second in HL_PAIRS.values():
+            can = [b for b in (first, second) if "HL" in info[blocks[b]].levels]
+            if not can:
+                break
+            weight = {"B1": 15, "B3": 85, "B2": 15, "B4": 85, "B5": 45, "B6": 55}
+            chosen = rng.choices(can, weights=[weight[b] for b in can])[0]
+            for b in (first, second):
+                levels[b] = "HL" if b == chosen else "SL"
+        if len(levels) == 6 and all(lvl in info[blocks[b]].levels for b, lvl in levels.items()):
+            break
     else:
-        g1 = rng.choice(["English Literature", "English Language & Literature"])
-    g1_language = hl if g1_home else next(c.language for c in cfg.ib.courses if c.name == g1)
-    s.picks["HL1"] = (ib_code(g1, "HL"), hl if g1_home else None)
-
-    mtl_b = {"Chinese": "Chinese Mandarin B", "Malay": "Malay B", "Tamil": "Tamil B"}
-    g2_home = None
-    if mtl == "MTL" and g1 != "Chinese Language & Literature":
-        assert hl, "MTL students always have a home language"
-        g2 = mtl_b[hl]
-    elif mtl == "MTL-in-lieu":
-        g2 = "Hindi B"
-    elif home and not g1_home and tutors.reserve(hl, s.cohort, "SL1", 5):
-        g2, g2_home = "Home Language B", hl
-    else:
-        choices = [c for c in cfg.ib.courses
-                   if c.name in ("Spanish B", "French ab initio", "Spanish ab initio")
-                   and c.language not in (hl, g1_language)]  # fmt: skip
-        g2 = rng.choice(choices).name
-    s.picks["SL1"] = (ib_code(g2, "SL"), g2_home)
-
-    g3 = rng.choice(["Economics", "History", "Geography", "Business & Management", "Psychology",
-                     "Environmental Systems & Societies"])  # fmt: skip
-    g4 = rng.choice(["Biology", "Chemistry", "Physics", "Sports Exercise & Health Science",
-                     "Computer Science", "Design Technology"])  # fmt: skip
-    s.picks["HL2"] = (ib_code(g3, "HL"), None)
-    s.picks["HL3"] = (ib_code(g4, "HL"), None)
-    maths = ["Mathematics Analysis & Approaches", "Mathematics Applications & Interpretation"]
-    g5 = rng.choices(maths, weights=[55, 45])[0]
-    s.picks["SL2"] = (ib_code(g5, "SL"), None)
-    if rng.random() < 0.8:
-        sixth = rng.choice(["Music", "Theatre", "Visual Art"])
-    else:  # a second subject from Groups 3-4 in place of an Art
-        sixth = rng.choice([x for x in ("Economics", "Psychology", "Geography", "History",
-                                        "Biology", "Chemistry", "Physics", "Computer Science")
-                            if x not in (g3, g4)])  # fmt: skip
-    s.picks["SL3"] = (ib_code(sixth, "SL"), None)
+        raise RuntimeError(f"{s.cohort}: no valid IB combination")
+    for b, name in blocks.items():
+        s.picks[b] = ib_code(name, levels[b])
+    s.picks["STU"] = "IB-STU"
+    s.picks["PE"] = "IB-PE"
 
 
 def build_students(cfg: Config, cohorts: list[Cohort], rng: random.Random) -> list[Student]:
-    tutors = TutorBook(TUTOR_BOOKING_CAP)
     igcse = cfg.curriculum.programmes["IGCSE_A"]
     assert igcse.option_rules
     rules = igcse.option_rules
-    fc_arts = next(c.options for c in cfg.curriculum.programmes["FC"].components
-                   if c.name == "The Arts")  # fmt: skip
+    fc_arts = next(
+        c.options for c in cfg.curriculum.programmes["FC"].components if c.name == "The Arts"
+    )
     assert fc_arts
     students: list[Student] = []
-    # IB books Home Language tutors first, so tutors keep room for IB (scenario 7).
-    for cohort in sorted(cohorts, key=lambda c: c.kind != "IBDP"):
-        lang_lessons = dict(cohort.shared).get("LANG", 0)
+    for cohort in cohorts:
+        members = []
         for i in range(cohort.size):
             residency, mtl, home = language_profile(rng, cfg)
             name = f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}"
             pathway = None
             programme = {"G78": "G78", "FC": "FC", "IBDP": "IBDP"}.get(cohort.kind, "")
             if cohort.kind == "IGCSE":
-                pathway = "A" if i < round(0.6 * cohort.size) else "B"
+                pathway = "A" if i < round(0.62 * cohort.size) else "B"
                 programme = f"IGCSE_{pathway}"
-            s = Student("", name, cohort.grade, programme, pathway,
-                        residency, mtl, home, cohort.code)  # fmt: skip
+            s = Student(
+                "", name, cohort.grade, programme, pathway, residency, mtl, home, cohort.code
+            )
+            prefix = {"G78": "G78", "IGCSE": "IG", "FC": "FC"}.get(cohort.kind)
             if cohort.kind == "IBDP":
-                ib_picks(s, rng, cfg, tutors)
-                s.picks["STU"] = ("IB-STU", None)
+                ib_picks(s, rng, cfg)
             else:
-                lang, tutor_lang = school_language(s, rng, cfg, tutors, lang_lessons)
-                prefix = {"G78": "G78", "IGCSE": "IG", "FC": "FC"}[cohort.kind]
-                s.picks["LANG"] = (f"{prefix}-{ABBR[lang]}", tutor_lang)
+                lang, tier = school_language(s, rng, cfg)
+                s.picks["LANG"] = f"{prefix}-{LANG3[lang]}-{tier}"
             if cohort.kind == "IGCSE":
-                # Option block menus (part of assumption A). Every pick is still allowed by
-                # the option rules: 1st a Humanity, the rest from later_from, no duplicates.
+                # Option block menus. Every pick is allowed by the option rules: 1st a
+                # Humanity, the rest from later_from, no duplicates.
                 first = rng.choice(rules.first_from)
                 second = rng.choice([o for o in O2_MENU if o in rules.later_from])
-                s.picks["O1"] = (f"IG-{ABBR[first]}", None)
-                s.picks["O2"] = (f"IG-{ABBR[second]}", None)
+                s.picks["O1"] = f"IG-{ABBR[first]}"
+                s.picks["O2"] = f"IG-{ABBR[second]}"
+                s.picks["ENG"] = "IG-ENG"
                 if pathway == "A":
-                    s.picks |= {"S1": ("IG-BIO", None), "S2": ("IG-CHE", None),
-                                "S3": ("IG-PHY", None)}  # fmt: skip
+                    s.picks |= {"S1": "IG-BIO", "S2": "IG-CHE", "S3": "IG-PHY"}
                 else:
                     third = rng.choice([o for o in S3_MENU if o not in (first, second)])
-                    s.picks |= {"SC": ("IG-COS", None), "S3": (f"IG-{ABBR[third]}", None)}
+                    s.picks |= {"SC": "IG-COS", "S3": f"IG-{ABBR[third]}"}
             if cohort.kind == "FC":
-                s.picks["ARTS"] = (f"FC-{ABBR[rng.choice(fc_arts)]}", None)
-            students.append(s)
-    students.sort(key=lambda s: (s.grade, s.cohort))  # stable: IDs follow grade order
+                s.picks["ARTS"] = f"FC-{ABBR[rng.choice(fc_arts)]}"
+            members.append(s)
+        assign_groups(cohort, members, rng)
+        students += members
     for n, s in enumerate(students, 1):
         s.id = f"S{n:04d}"
     return students
 
 
+def assign_groups(cohort: Cohort, members: list[Student], rng: random.Random) -> None:
+    """Bands or classes, forms, and EAL."""
+    rng.shuffle(members)
+    for i, s in enumerate(members):
+        s.class_no = i % cohort.classes + 1
+    if cohort.kind == "G78":
+        # Forms are pastoral: each belongs to one block and mixes all of that block's bands.
+        half = cohort.classes // 2
+        per_block = cohort.forms // 2
+        for block in (0, 1):
+            in_block = [s for s in members if (s.class_no - 1) // half == block]
+            rng.shuffle(in_block)  # else forms and bands share one cycle: one band per form
+            for i, s in enumerate(in_block):
+                s.form = block * per_block + i % per_block + 1
+        # D2: EAL in the first band of each block (bands P and U), mostly new arrivals.
+        for band in (1, half + 1):
+            for s in [s for s in members if s.class_no == band][:6]:
+                s.eal = True
+    else:
+        for s in members:
+            s.form = s.class_no
+    if cohort.kind == "IGCSE":
+        # D3: EAL replaces English; EAL sits beside the English block.
+        for s in [s for s in members if s.home_language not in ("English",)][:15]:
+            s.eal = True
+            s.picks["ENG"] = "IG-EAL"
+
+
 # ---------------------------------------------------------------- sets
 
 
-def build_sets(courses: dict[str, Course], cohorts: list[Cohort], students: list[Student],
-               rng: random.Random) -> list[SchoolSet]:  # fmt: skip
+def build_sets(
+    courses: dict[str, Course], cohorts: list[Cohort], students: list[Student], cfg: Config
+) -> list[SchoolSet]:
     sets: list[SchoolSet] = []
     numbers: dict[tuple[int, str], int] = defaultdict(int)
+    eal = cfg.curriculum.programmes["G78"].eal
+    assert eal
+    eal_replaces = {f"G78-{ABBR[name]}" for name in eal.replaces}
 
-    def new_set(cohort: Cohort, course: Course, column, class_no, home) -> SchoolSet:
-        part = course.set_part + (HOME_CODE[home] if home else "")
-        numbers[(cohort.grade, part)] += 1
-        sset = SchoolSet(f"{cohort.grade}{part}-{numbers[(cohort.grade, part)]}", course,
-                         cohort.grade, cohort.code, column, class_no, home)  # fmt: skip
+    def new_set(cohort: Cohort, course: Course, column, class_no, ids) -> SchoolSet:
+        numbers[(cohort.grade, course.set_part)] += 1
+        n = numbers[(cohort.grade, course.set_part)]
+        sset = SchoolSet(
+            f"{cohort.grade}{course.set_part}-{n}",
+            course,
+            cohort.grade,
+            cohort.code,
+            column,
+            class_no,
+            sorted(ids),
+        )
         sets.append(sset)
         return sset
 
     for cohort in cohorts:
-        members = [s for s in students if s.cohort == cohort.code]
-        rng.shuffle(members)
-        for i, s in enumerate(members):
-            s.class_no = i % cohort.classes + 1
-            s.tutor_group = f"{cohort.code[1:]}-{s.class_no}"
+        members = sorted((s for s in students if s.cohort == cohort.code), key=lambda s: s.id)
         for class_no in range(1, cohort.classes + 1):
-            in_class = sorted(s.id for s in members if s.class_no == class_no)
+            in_class = [s for s in members if s.class_no == class_no]
             for code in cohort.class_courses:
-                new_set(cohort, courses[code], None, class_no, None).students = in_class
+                ids = [s.id for s in in_class if not (s.eal and code in eal_replaces)]
+                new_set(cohort, courses[code], None, class_no, ids)
+            eal_ids = [s.id for s in in_class if s.eal and cohort.kind == "G78"]
+            if eal_ids:  # takes the English and History periods of its band
+                new_set(cohort, courses["G78-EAL"], None, class_no, eal_ids).follows = tuple(
+                    sorted(eal_replaces)
+                )
 
-        demand: dict[tuple[str, str, str | None], list[str]] = defaultdict(list)
-        for s in sorted(members, key=lambda s: s.id):
-            for column, (code, home) in s.picks.items():
-                demand[(column, code, home)].append(s.id)
-        target = IB_SET_TARGET if cohort.kind == "IBDP" else SET_TARGET
-        for (column, code, home), ids in sorted(demand.items(), key=lambda kv: str(kv[0])):
-            n = 1 if home or code == "IB-STU" else math.ceil(len(ids) / target)
+        demand: dict[tuple[str, str, str], list[str]] = defaultdict(list)
+        for s in members:
+            for column, code in s.picks.items():
+                group = ""
+                if column == "LANG" and cohort.kind == "G78":
+                    lang = courses[code].language
+                    half = cohort.classes // 2
+                    group = "H" if lang in CROSS_BLOCK else "AB"[(s.class_no - 1) // half]
+                demand[(column, code, group)].append(s.id)
+        for (column, code, _), ids in sorted(demand.items()):
+            if cohort.kind == "IBDP" and column.startswith("B"):
+                continue  # IB subject blocks: HL and SL taught together, below
+            target = STUDY_HALL_TARGET if code in ("IB-STU", "IB-PE") else SET_TARGET
+            n = math.ceil(len(ids) / target)
             for k in range(n):
-                new_set(cohort, courses[code], column, None, home).students = ids[k::n]
+                new_set(cohort, courses[code], column, None, ids[k::n])
+
+        if cohort.kind == "IBDP":
+            for block in (f"B{n}" for n in range(1, 7)):
+                by_subject: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+                for s in members:
+                    code = s.picks[block]
+                    by_subject[code.rsplit("-", 1)[0]][code.rsplit("-", 1)[1]].append(s.id)
+                for subject, by_level in sorted(by_subject.items()):
+                    total = sum(len(v) for v in by_level.values())
+                    groups = math.ceil(total / IB_GROUP_TARGET)
+                    for g in range(groups):
+                        hl_ids = by_level.get("HL", [])[g::groups]
+                        sl_ids = by_level.get("SL", [])[g::groups]
+                        host = None
+                        if hl_ids:  # HL meets in the block and in its extension block
+                            host = new_set(
+                                cohort,
+                                courses[f"{subject}-HL"],
+                                f"{block}{HL_BLOCK[block]}",
+                                None,
+                                hl_ids,
+                            )
+                        if sl_ids:
+                            sl = new_set(cohort, courses[f"{subject}-SL"], block, None, sl_ids)
+                            if host:
+                                sl.shares_with = host
+                                host.sharers.append(sl)
+
+        for form in range(1, cohort.forms + 1):
+            ids = [s.id for s in members if s.form == form]
+            new_set(cohort, courses["REG"], None, None, ids).class_no = -form
     return sets
 
 
@@ -510,21 +867,29 @@ def build_sets(courses: dict[str, Course], cohorts: list[Cohort], students: list
 
 
 def build_rooms() -> list[Room]:
-    rooms = [Room(f"LAB{n:02d}", "CLC", 26, "Science Lab") for n in range(1, 13)]
-    specialist = [("ART", "Wisdom", "Art", 2), ("DT", "Wisdom", "D&T", 2),
-                  ("MUS", "Wisdom", "Music", 2), ("ICT", "Solomon", "ICT", 2),
-                  ("GYM", "Sports", "Gym", 3)]  # fmt: skip
-    for prefix, block, kind, count in specialist:
-        rooms += [Room(f"{prefix}{n}", block, 26 if kind != "Gym" else 30, kind)
-                  for n in range(1, count + 1)]  # fmt: skip
-    rooms += [Room("BLACKBOX", "Wisdom", 28, "Drama"), Room("STUDIO", "Wisdom", 26, "Drama"),
-              Room("POOL", "Sports", 30, "Pool")]  # fmt: skip
-    rooms.append(Room("LIBRARY", "CLC", 100, "General"))  # IB study halls
-    general_caps = [28] * 12 + [26] * 11
+    rooms = [Room(f"L{n:02d}", "Science", 26, "Science Lab") for n in range(1, 25)]
+    specialist = [
+        ("ART", "Arts", "Art", 4, 26),
+        ("DT", "Design", "D&T", 3, 26),
+        ("MUS", "Arts", "Music", 4, 26),
+        ("ICT", "Tech", "ICT", 4, 26),
+        ("GYM", "Sports", "Gym", 4, 30),
+        ("DRA", "Arts", "Drama", 3, 28),
+        ("POOL", "Sports", "Pool", 1, 30),
+    ]
+    for prefix, block, kind, count, cap in specialist:
+        rooms += [Room(f"{prefix}{n}", block, cap, kind) for n in range(1, count + 1)]
+    rooms += [
+        Room("LIBRARY", "Central", STUDY_HALL_TARGET, "General"),
+        Room("HALL", "Central", STUDY_HALL_TARGET, "General"),  # IB study halls
+        Room("SHALL1", "Sports", STUDY_HALL_TARGET, "Gym"),
+        Room("SHALL2", "Sports", STUDY_HALL_TARGET, "Gym"),
+    ]  # sports halls, IB PE
+    general_caps = [28] * 40 + [26] * 29
     for n, cap in enumerate(general_caps):
-        block = "Solomon" if n % 2 == 0 else "Wisdom"
-        rooms.append(Room(f"{block[0]}{101 + n}", block, cap, "General"))
-    assert len(rooms) == 50
+        floor, num = divmod(n, 20)
+        rooms.append(Room(f"{floor + 1}G{num + 1:02d}", f"Floor {floor + 1}", cap, "General"))
+    assert len(rooms) == 120
     return rooms
 
 
@@ -534,35 +899,35 @@ def build_teachers(cfg: Config, sets: list[SchoolSet], rng: random.Random) -> li
     courses_of: dict[str, set[str]] = defaultdict(set)
     concurrent: dict[tuple[str, str, str], int] = defaultdict(int)
     for s in sets:
-        if s.home_language:
-            continue
+        if s.course.code in ("REG", "IB-TOK"):
+            continue  # tutors and TOK teachers are drawn from all staff
         dept = DEPARTMENT[s.course.subject]
-        load[dept] += s.course.lessons
         courses_of[dept].add(s.course.code)
+        if s.shares_with is not None:
+            continue  # taught with its HL set: no extra teaching
+        load[dept] += s.course.lessons
         if s.column:
             concurrent[(dept, s.cohort, s.column)] += 1
     teachers: list[Teacher] = []
     for dept in sorted(load):
         peak = max((n for (d, _, _), n in concurrent.items() if d == dept), default=1)
-        count = max(math.ceil(load[dept] / 26) + 1, peak)
+        count = max(math.ceil(load[dept] / 22) + 1, peak + 1)
         for k in range(count):
             part_time = dept in PART_TIME_DEPARTMENTS and k == count - 1
             day = rng.choice(DAY_NAMES)
-            teachers.append(Teacher(
-                code=f"T{len(teachers) + 1:03d}",
-                name=f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}",
-                department=dept,
-                can_teach=sorted(courses_of[dept]),
-                max_per_day=t.teacher_max_per_day,
-                max_per_cycle=PART_TIME_MAX_PER_CYCLE if part_time else t.teacher_max_per_cycle,
-                unavailable={p for p in PERIODS if f"-{day.upper()}-" in p} if part_time else set(),
-            ))  # fmt: skip
-    home_courses = sorted({s.course.code for s in sets if s.home_language})
-    for code, languages in TUTORS:
-        teachers.append(Teacher(code, f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}",
-                                "Home Languages", home_courses, t.teacher_max_per_day,
-                                t.teacher_max_per_cycle, is_external_tutor=True,
-                                languages=languages))  # fmt: skip
+            teachers.append(
+                Teacher(
+                    code=f"T{len(teachers) + 1:03d}",
+                    name=f"{rng.choice(FIRST_NAMES)} {rng.choice(SURNAMES)}",
+                    department=dept,
+                    can_teach=sorted(courses_of[dept] | {"IB-TOK"}),
+                    max_per_day=t.teacher_max_per_day,
+                    max_per_cycle=PART_TIME_MAX_PER_CYCLE if part_time else t.teacher_max_per_cycle,
+                    unavailable={p for p in PERIODS if f"-{day.upper()}-" in p}
+                    if part_time
+                    else set(),
+                )
+            )
     return teachers
 
 
@@ -570,35 +935,43 @@ def build_teachers(cfg: Config, sets: list[SchoolSet], rng: random.Random) -> li
 
 
 def timetable(cfg: Config, cohorts, sets, teachers, rooms, rng):
-    """Two phases. Shared blocks are the rigid part: every set in a block meets at the same
-    time, so all cohorts' blocks are placed first. Class subjects are flexible, so they're
-    fitted around them afterwards, reshuffling one class at a time."""
+    """Three phases. Shared blocks are the rigid part, so all cohorts' blocks go first. Class
+    subjects are fitted around them, one class at a time. Then every form gets a tutor and a
+    room for the daily registration period."""
     specialist = cfg.rules.thresholds.specialist_rooms
     blocks: dict[str, tuple[int, list[str]]] = {}
     remainders: dict[str, list[str]] = {}
-    tutor_of = {lang: t for t in teachers for lang in t.languages}
-    # Most constrained first: IB blocks need several Home Language tutors free at once, then
-    # IGCSE packs specialist option sets into a few columns.
     rank = {"IBDP": 0, "IGCSE": 1, "G78": 2, "FC": 3}
-    tutor_sets: dict[str, int] = defaultdict(int)
-    for s in sets:
-        tutor_sets[s.cohort] += bool(s.home_language)
-    ordered = sorted(cohorts, key=lambda c: (rank[c.kind], -tutor_sets[c.code], c.code))
-    # Rooms each period will need: booked by placed blocks + class sets still to come.
-    load: dict[str, int] = defaultdict(int)
+    ordered = sorted(cohorts, key=lambda c: (rank[c.kind], c.code))
+
+    # Room demand is balanced per room type: each set needs a room of its group (a specialist
+    # category, or "General"), and a group's demand in a period is compared with its rooms.
+    def group(s: SchoolSet) -> str:
+        return s.course.category if s.course.category in specialist else "General"
+
+    capacity = {g: sum(r.type in types for r in rooms) for g, types in specialist.items()}
+    capacity["General"] = sum(r.type in OVERFLOW_TYPES for r in rooms)
+    # Booked by placed blocks, plus the expected share of class lessons still to come.
+    load: dict[tuple[str, str], float] = defaultdict(float)
+
+    def class_share(cohort: Cohort, remainder: int) -> dict[str, float]:
+        share: dict[str, float] = defaultdict(float)
+        for s in sets:
+            if s.cohort == cohort.code and s.class_no == 1 and not s.follows:
+                share[group(s)] += cohort.classes * s.course.lessons / remainder
+        return share
 
     for cohort in ordered:  # phase 1: shared blocks
         shared = [s for s in sets if s.cohort == cohort.code and s.column]
-        tutored = {s.column for s in shared if s.home_language}
+        share = class_share(cohort, 50 - sum(n for _, n in cohort.shared))
         last: Exception | None = None
         for _ in range(MAX_ATTEMPTS):
             base = day_cycle_order(rng)
-            # Shuffle the column order (S1 and S2 stay adjacent: SC spans both), tutored first.
+            # Shuffle the column order (S1 and S2 stay adjacent: SC spans both).
             units = [[c] for c in cohort.shared if c[0] not in ("S1", "S2")]
             if any(c[0] == "S1" for c in cohort.shared):
                 units.append([c for c in cohort.shared if c[0] in ("S1", "S2")])
             rng.shuffle(units)
-            units.sort(key=lambda unit: unit[0][0] not in tutored)
             best = None
             for shift in range(len(base)):
                 order = base[shift:] + base[:shift]
@@ -606,25 +979,24 @@ def timetable(cfg: Config, cohorts, sets, teachers, rooms, rng):
                 for column, n in (c for unit in units for c in unit):
                     columns[column] = order[pos : pos + n]
                     pos += n
-                # Every tutor the blocks need must be free.
-                if any(set(columns[s.column or ""]) & tutor_of[s.home_language].busy
-                       for s in shared if s.home_language):  # fmt: skip
-                    continue
-                # Then keep the busiest period as quiet as possible: spreads room demand.
-                extra: dict[str, int] = defaultdict(int)
+                for name, parts in cohort.composite.items():
+                    columns[name] = [p for part in parts for p in columns[part]]
+                # Keep the most crowded room type, in its busiest period, as quiet as
+                # possible: spreads labs, studios and classrooms across the cycle.
+                extra: dict[tuple[str, str], float] = defaultdict(float)
                 for s in shared:
-                    for p in columns[s.column or ""] if s.column in columns else []:
-                        extra[p] += 1
-                for p in order[pos:]:
-                    extra[p] += cohort.classes
-                score = (max(load[p] + extra[p] for p in PERIODS), rng.random())
+                    if s.shares_with is None:
+                        for p in columns[s.column or ""]:
+                            extra[(group(s), p)] += 1
+                for g, n in share.items():
+                    for p in order[pos:]:
+                        extra[(g, p)] += n
+                worst = max((load[k] + v) / capacity[k[0]] for k, v in extra.items())
+                score = (worst, rng.random())
                 if best is None or score < best[0]:
                     best = (score, order, columns, pos)
-            if best is None:
-                continue
+            assert best
             _, order, columns, pos = best
-            for name, parts in cohort.composite.items():
-                columns[name] = [p for part in parts for p in columns[part]]
             for s in shared:
                 s.periods = columns[s.column or ""]
                 assert len(s.periods) == s.course.lessons, s.code
@@ -637,25 +1009,33 @@ def timetable(cfg: Config, cohorts, sets, teachers, rooms, rng):
             raise RuntimeError(f"{cohort.code}: no block timetable after {MAX_ATTEMPTS}: {last}")
         remainders[cohort.code] = order[pos:]
         for s in shared:
-            for p in s.periods:
-                load[p] += 1
-        for p in order[pos:]:
-            load[p] += cohort.classes
+            if s.shares_with is None:
+                for p in s.periods:
+                    load[(group(s), p)] += 1
+        for g, n in share.items():
+            for p in order[pos:]:
+                load[(g, p)] += n
         for column, periods in columns.items():
             if any(s.column == column for s in shared):
                 blocks[f"{cohort.code}-{column}"] = (cohort.grade, periods)
 
-    for cohort in ordered:  # phase 2: class subjects, one class at a time
+    for cohort in ordered:  # phase 2: class subjects, one class (or band) at a time
         remainder = remainders[cohort.code]
         for class_no in range(1, cohort.classes + 1):
             class_sets = [s for s in sets if s.cohort == cohort.code and s.class_no == class_no]
+            carved = [s for s in class_sets if not s.follows]
             for _ in range(CLASS_TRIES):
-                rng.shuffle(class_sets)
+                rng.shuffle(carved)
                 at = 0
-                for s in class_sets:
+                for s in carved:
                     s.periods = remainder[at : at + s.course.lessons]
                     at += s.course.lessons
                 assert at == len(remainder), f"{cohort.code}: class subjects don't fill 50"
+                for s in class_sets:
+                    if s.follows:  # EAL takes the English and History periods of its band
+                        s.periods = [
+                            p for c in carved if c.course.code in s.follows for p in c.periods
+                        ]
                 try:
                     place(class_sets, teachers, rooms, specialist)
                     break
@@ -663,17 +1043,31 @@ def timetable(cfg: Config, cohorts, sets, teachers, rooms, rng):
                     last = failure
             else:
                 raise RuntimeError(f"{cohort.code} class {class_no}: no timetable: {last}")
+
+    # Phase 3: registration. Each form gets its own tutor and a room for every TG period.
+    tutors = sorted(teachers, key=lambda t: (len(t.busy), t.code))
+    tutor_rooms = sorted(
+        (r for r in rooms if r.type not in ("Gym", "Pool")),
+        key=lambda r: (r.type != "General", r.capacity, r.code),
+    )
+    for i, s in enumerate(x for x in sets if x.course.code == "REG"):
+        room = next(
+            r for r in tutor_rooms if r.capacity >= s.size and not r.busy & set(REG_PERIODS)
+        )
+        s.periods, s.teacher = list(REG_PERIODS), tutors[i]
+        s.rooms = dict.fromkeys(REG_PERIODS, room)
+        room.busy |= set(REG_PERIODS)
+        tutors[i].busy |= set(REG_PERIODS)
     return blocks
 
 
 def build_school(seed: int = SEED) -> School:
     cfg = load_config(settings.config_dir)
-    assert set(cfg.languages.home_languages) <= {lang for _, ls in TUTORS for lang in ls}
     rng = random.Random(seed)
     courses = build_courses(cfg)
     cohorts = build_cohorts(cfg)
     students = build_students(cfg, cohorts, rng)
-    sets = build_sets(courses, cohorts, students, rng)
+    sets = build_sets(courses, cohorts, students, cfg)
     teachers = build_teachers(cfg, sets, rng)
     rooms = build_rooms()
     for restart in range(MAX_RESTARTS):
@@ -689,11 +1083,16 @@ def build_school(seed: int = SEED) -> School:
                 sset.teacher, sset.rooms = None, {}
 
     by_code = {s.code: s for s in sets}
-    part_time_pe = next(t for t in teachers
-                        if t.department == "Physical Education" and t.unavailable)  # fmt: skip
+    part_time_pe = next(
+        t for t in teachers if t.department == "Physical Education" and t.unavailable
+    )
     links = {}
-    for username, set_code in [("teacher01", "9CHE-1"), ("teacher02", "11ECOHL-1"),
-                               ("teacher03", "9MAT-1"), ("teacher04", "9ENG-1")]:  # fmt: skip
+    for username, set_code in [
+        ("teacher01", "9CHE-1"),
+        ("teacher02", "11ECOHL-1"),
+        ("teacher03", "9MAT-1"),
+        ("teacher04", "9ENG-1"),
+    ]:
         teacher = by_code[set_code].teacher
         assert teacher
         links[username] = teacher.code
@@ -709,56 +1108,189 @@ def tables(school: School) -> dict[str, tuple[list[str], list[tuple]]]:
     """Every table to load, as (columns, rows), in insert order (parents first)."""
     cfg = school.config
     langs = cfg.languages
-    all_languages = list(dict.fromkeys(langs.school_languages + langs.home_languages + ["English"]))
+    all_languages = list(
+        dict.fromkeys(
+            langs.school_languages + list(langs.offered) + langs.home_languages + ["English"]
+        )
+    )
     slots = []
     for code, programme in cfg.curriculum.programmes.items():
         slots += [(code, c.name, c.options, True) for c in programme.components if c.options]
     slots += [("IBDP", f"Group {g}", [name], True) for g, name in cfg.ib.groups.items()]
+    periods = [
+        (p, p[0], next(d for d in DAY_NAMES if d.upper() in p), int(p[-1]), "lesson")
+        for p in PERIODS
+    ]
+    periods += [
+        (p, p[0], next(d for d in DAY_NAMES if d.upper() in p), 0, "registration")
+        for p in REG_PERIODS
+    ]
     return {
-        "programmes": (["code", "name", "grades", "total_lessons"],
-                       [(code, p.name, p.grades, p.total_lessons)
-                        for code, p in cfg.curriculum.programmes.items()]),
-        "courses": (["code", "name", "programme_codes", "level", "ib_groups",
-                     "lessons_per_cycle", "category", "language_type", "examined"],
-                    [(c.code, c.name, c.programme_codes, c.level, c.ib_groups, c.lessons,
-                      c.category, c.language_type, c.examined)
-                     for c in school.courses.values()]),
-        "languages": (["name", "is_mtl_approved", "offered_in_school", "home_language_only"],
-                      [(name, name in langs.mtl,
-                        name in langs.school_languages or name == "English",
-                        name in langs.home_languages and name not in langs.school_languages)
-                       for name in all_languages]),
+        "programmes": (
+            ["code", "name", "grades", "total_lessons"],
+            [
+                (code, p.name, p.grades, p.total_lessons)
+                for code, p in cfg.curriculum.programmes.items()
+            ],
+        ),
+        "courses": (
+            [
+                "code",
+                "name",
+                "programme_codes",
+                "level",
+                "ib_groups",
+                "lessons_per_cycle",
+                "category",
+                "language_type",
+                "examined",
+            ],
+            [
+                (
+                    c.code,
+                    c.name,
+                    c.programme_codes,
+                    c.level,
+                    c.ib_groups,
+                    c.lessons,
+                    c.category,
+                    c.language_type,
+                    c.examined,
+                )
+                for c in school.courses.values()
+            ],
+        ),
+        "languages": (
+            ["name", "is_mtl_approved", "offered_in_school", "home_language_only"],
+            [
+                (
+                    name,
+                    name in langs.mtl,
+                    name in langs.school_languages or name in langs.offered or name == "English",
+                    name in langs.home_languages and name not in langs.offered,
+                )
+                for name in all_languages
+            ],
+        ),
         "selection_slots": (["programme_code", "slot", "allowed_categories", "required"], slots),
-        "periods": (["id", "week", "day", "period"],
-                    [(p, p[0], next(d for d in DAY_NAMES if d.upper() in p), int(p[-1]))
-                     for p in PERIODS]),
-        "rooms": (["code", "block", "capacity", "type"],
-                  [(r.code, r.block, r.capacity, r.type) for r in school.rooms]),
-        "teachers": (["code", "name", "department", "can_teach", "max_per_day",
-                      "max_per_cycle", "unavailable_periods", "is_external_tutor"],
-                     [(t.code, t.name, t.department, t.can_teach, t.max_per_day,
-                       t.max_per_cycle, sorted(t.unavailable), t.is_external_tutor)
-                      for t in school.teachers]),
-        "blocks": (["code", "grade", "periods"],
-                   [(code, grade, periods) for code, (grade, periods) in school.blocks.items()]),
-        "sets": (["code", "course_code", "grade", "block_code", "teacher_code",
-                  "default_room_code", "capacity", "min_size"],
-                 [(s.code, s.course.code, s.grade,
-                   f"{s.cohort}-{s.column}" if s.column else None,
-                   s.teacher.code if s.teacher else None, s.room.code,
-                   s.capacity, s.min_size) for s in school.sets]),
-        "lessons": (["set_code", "period_id", "teacher_code", "room_code"],
-                    [(s.code, p, s.teacher.code, s.rooms[p].code)
-                     for s in school.sets if s.teacher for p in s.periods]),
-        "students": (["id", "name", "grade", "programme_code", "pathway", "residency",
-                      "mtl_status", "home_language", "tutor_group"],
-                     [(s.id, s.name, s.grade, s.programme, s.pathway, s.residency,
-                       s.mtl_status, s.home_language, s.tutor_group) for s in school.students]),
-        "enrolments": (["student_id", "set_code", "fee_applies", "source"],
-                       [(sid, s.code, bool(s.home_language) and
-                         cfg.languages.home_language_programme.fee_applies, "seed")
-                        for s in school.sets for sid in s.students]),
-    }  # fmt: skip
+        "periods": (["id", "week", "day", "period", "kind"], periods),
+        "rooms": (
+            ["code", "block", "capacity", "type"],
+            [(r.code, r.block, r.capacity, r.type) for r in school.rooms],
+        ),
+        "teachers": (
+            [
+                "code",
+                "name",
+                "department",
+                "can_teach",
+                "max_per_day",
+                "max_per_cycle",
+                "unavailable_periods",
+                "is_external_tutor",
+            ],
+            [
+                (
+                    t.code,
+                    t.name,
+                    t.department,
+                    t.can_teach,
+                    t.max_per_day,
+                    t.max_per_cycle,
+                    sorted(t.unavailable),
+                    t.is_external_tutor,
+                )
+                for t in school.teachers
+            ],
+        ),
+        "blocks": (
+            ["code", "grade", "periods"],
+            [(code, grade, periods) for code, (grade, periods) in school.blocks.items()],
+        ),
+        "sets": (
+            [
+                "code",
+                "course_code",
+                "grade",
+                "block_code",
+                "teacher_code",
+                "default_room_code",
+                "capacity",
+                "min_size",
+            ],
+            [
+                (
+                    s.code,
+                    s.course.code,
+                    s.grade,
+                    f"{s.cohort}-{s.column}" if s.column else None,
+                    s.teacher.code if s.teacher else None,
+                    s.room.code,
+                    s.capacity,
+                    s.min_size,
+                )
+                for s in school.sets
+            ],
+        ),
+        "joint_sets": (
+            ["set_a", "set_b", "reason"],
+            [
+                (min(a.code, b.code), max(a.code, b.code), "IB HL and SL taught together")
+                for a, b in school.joint
+            ],
+        ),
+        "lessons": (
+            ["set_code", "period_id", "teacher_code", "room_code"],
+            [
+                (s.code, p, s.teacher.code, s.rooms[p].code)
+                for s in school.sets
+                if s.teacher
+                for p in s.periods
+            ],
+        ),
+        "students": (
+            [
+                "id",
+                "name",
+                "grade",
+                "programme_code",
+                "pathway",
+                "residency",
+                "mtl_status",
+                "home_language",
+                "tutor_group",
+                "band",
+            ],
+            [
+                (
+                    s.id,
+                    s.name,
+                    s.grade,
+                    s.programme,
+                    s.pathway,
+                    s.residency,
+                    s.mtl_status,
+                    s.home_language,
+                    s.tutor_group,
+                    s.band,
+                )
+                for s in school.students
+            ],
+        ),
+        "enrolments": (
+            ["student_id", "set_code", "fee_applies", "source"],
+            [
+                (
+                    sid,
+                    s.code,
+                    s.course.home_language and cfg.languages.home_language_programme.fee_applies,
+                    "seed",
+                )
+                for s in school.sets
+                for sid in s.students
+            ],
+        ),
+    }
 
 
 def _cell(value) -> str:
@@ -776,9 +1308,25 @@ def write_csv(school: School, directory: Path = OUTPUT_DIR) -> None:
             writer.writerows([_cell(v) for v in row] for row in rows)
 
 
-CLEAR_ORDER = ["change_list", "audit_log", "change_requests", "student_selections",
-               "enrolments", "lessons", "sets", "blocks", "students", "teachers", "rooms",
-               "periods", "selection_slots", "courses", "languages", "programmes"]  # fmt: skip
+CLEAR_ORDER = [
+    "change_list",
+    "audit_log",
+    "change_requests",
+    "student_selections",
+    "enrolments",
+    "lessons",
+    "joint_sets",
+    "sets",
+    "blocks",
+    "students",
+    "teachers",
+    "rooms",
+    "periods",
+    "selection_slots",
+    "courses",
+    "languages",
+    "programmes",
+]
 
 
 def load(school: School) -> None:
@@ -812,10 +1360,13 @@ def main() -> None:
     school = build_school()
     write_csv(school)
     load(school)
-    print(f"Loaded {len(school.students)} students, {len(school.teachers)} teachers, "
-          f"{len(school.rooms)} rooms, {len(school.sets)} sets, "
-          f"{len(tables(school)['lessons'][1])} lessons, "
-          f"{len(tables(school)['enrolments'][1])} enrolments. Snapshot reset to v1.")  # fmt: skip
+    t = tables(school)
+    print(
+        f"Loaded {len(school.students)} students, {len(school.teachers)} teachers, "
+        f"{len(school.rooms)} rooms, {len(school.sets)} sets "
+        f"({len(t['joint_sets'][1])} joint pairs), {len(t['lessons'][1])} lessons, "
+        f"{len(t['enrolments'][1])} enrolments. Snapshot reset to v1."
+    )
 
 
 if __name__ == "__main__":

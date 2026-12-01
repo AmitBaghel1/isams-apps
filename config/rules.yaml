@@ -29,6 +29,12 @@ rules:
   IB_LEVEL_OFFERED: { severity: hard, enabled: true }
   IB_AB_INITIO_PRIOR: { severity: soft, enabled: true }
   IB_SAME_LANG_TWICE: { severity: hard, enabled: true }
+  # D2/D3 (approved 30 Nov 2026): an EAL student takes exactly one EAL set and none of the
+  # subjects it replaces.
+  EAL_REPLACES: { severity: hard, enabled: true }
+  # D1: a G7-8 student's banded sets are all in one band. Soft: the class lists show one
+  # real exception.
+  BAND_INTACT: { severity: soft, enabled: true }
 
   # Timetable changes
   ROOM_FREE: { severity: hard, enabled: true }

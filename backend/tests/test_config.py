@@ -58,6 +58,16 @@ def test_mtl_lists(config):
     assert "Hindi" in config.languages.mtl_in_lieu
 
 
+def test_day_4b_structure(config):
+    p = config.curriculum.programmes
+    assert p["G78"].structure and p["G78"].structure.bands_per_block == 5
+    assert p["G78"].eal and p["G78"].eal.replaces == ["English", "History"]
+    assert p["IGCSE_A"].eal == p["IGCSE_B"].eal
+    assert p["IGCSE_B"].support[0].name == "Core Skills"
+    assert config.languages.offered["Chinese"] == ["L1", "L2", "FL"]
+    assert {"EAL_REPLACES", "BAND_INTACT"} <= set(config.rules.rules)
+
+
 # ---------------------------------------------------------------- broken files fail fast
 
 
