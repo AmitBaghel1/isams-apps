@@ -253,6 +253,14 @@ How the built school differs from the plan:
 - Scenario 6 (an SC student with only Spanish) returns `LANG_MTL_SCPR`, hard.
 - `apply` never changes the original State.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 1 Dec 2026:
+- `EAL_REPLACES` was brought forward to this ticket.
+- The combined Indonesian/Malay set counts as Malay for `LANG_MTL_SCPR` (provisional).
+- The selection request shape was approved.
+- Rule messages are written as the rules are built.
+
+The migration `…_course_language.sql` adds `courses.language`.
+
 ## Day 6: Selection rules
 
 **Goal:** every IGCSE and IB combination rule is in code.

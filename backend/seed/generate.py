@@ -1144,6 +1144,7 @@ def tables(school: School) -> dict[str, tuple[list[str], list[tuple]]]:
                 "category",
                 "language_type",
                 "examined",
+                "language",
             ],
             [
                 (
@@ -1156,6 +1157,7 @@ def tables(school: School) -> dict[str, tuple[list[str], list[tuple]]]:
                     c.category,
                     c.language_type,
                     c.examined,
+                    c.language,
                 )
                 for c in school.courses.values()
             ],

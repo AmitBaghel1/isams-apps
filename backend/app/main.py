@@ -10,7 +10,11 @@ from pydantic import BaseModel
 from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
 from app.config import Programme, load_config
 from app.db import DbStatus, check_db
+from app.engine import resolve_selection, validate_selection
+from app.rules.base import Report
+from app.selections import SelectionRequest
 from app.settings import settings
+from app.state import UnknownRecord, get_state
 
 # Fail fast: a bad curriculum file stops the API at startup with a ConfigError.
 CONFIG = load_config(settings.config_dir)
@@ -43,6 +47,11 @@ def health(db_status: Annotated[DbStatus, Depends(check_db)]) -> Health:
 @app.exception_handler(UnknownUser)
 def unknown_user(_: Request, exc: UnknownUser) -> JSONResponse:
     return JSONResponse(status_code=401, content={"detail": str(exc)})
+
+
+@app.exception_handler(UnknownRecord)
+def unknown_record(_: Request, exc: UnknownRecord) -> JSONResponse:
+    return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
 @app.exception_handler(OutOfScope)
@@ -86,3 +95,13 @@ def curriculum(programme: str, _: Annotated[DemoUser, Depends(current_user)]) ->
     # total_lessons is computed in code, so the UI never adds lesson counts up itself.
     data = found.model_dump(exclude={"total_lessons"})
     return ProgrammeOut.model_validate({**data, "code": programme})
+
+
+@app.post("/selections/validate")
+def selections_validate(
+    request: SelectionRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> Report:
+    """Check a subject choice against the curriculum and this year's sets. Saves nothing."""
+    state = get_state()
+    user.require_grade(resolve_selection(state, CONFIG, request).grade)
+    return validate_selection(state, CONFIG, request)
