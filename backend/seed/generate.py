@@ -49,6 +49,9 @@ SEED = 2027
 OUTPUT_DIR = Path(__file__).parent / "output"
 SET_TARGET = 25  # planned students per set
 IB_GROUP_TARGET = 22  # HL + SL students taught together
+# Scenario 8 (BEHAVIOUR.md section 7): a full set whose parallel sets in the same language
+# block still have seats.
+SCENARIO_8_FULL_SET = "9L2CHI-1"
 IB_FILL = 0.85  # IB sets ~85% full so placement has seats to find
 STUDY_HALL_TARGET = 130
 MAX_ATTEMPTS = 1500  # shared-block reshuffles per cohort
@@ -328,6 +331,7 @@ class SchoolSet:
     shares_with: "SchoolSet | None" = None  # an IB SL set taught with this HL set
     sharers: list["SchoolSet"] = field(default_factory=list)
     follows: tuple[str, ...] = ()  # EAL: takes the periods of these class courses
+    full: bool = False  # scenario 8: capacity is exactly its current size
 
     @property
     def size(self) -> int:
@@ -344,6 +348,8 @@ class SchoolSet:
     @property
     def capacity(self) -> int:
         """Bounded by the smallest room it uses. IB sets ~85% full to leave seats."""
+        if self.full:
+            return self.size
         room_cap = min(r.capacity for r in self.rooms.values())
         if self.course.level in ("HL", "SL", "ab_initio"):
             return min(room_cap, math.ceil(len(self.students) / IB_FILL))
@@ -1083,6 +1089,7 @@ def build_school(seed: int = SEED) -> School:
                 sset.teacher, sset.rooms = None, {}
 
     by_code = {s.code: s for s in sets}
+    by_code[SCENARIO_8_FULL_SET].full = True
     part_time_pe = next(
         t for t in teachers if t.department == "Physical Education" and t.unavailable
     )

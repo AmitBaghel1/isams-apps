@@ -103,8 +103,35 @@ class State:
             by[s.course].append(s)
         return {c: sorted(v, key=lambda s: s.code) for c, v in by.items()}
 
+    @cached_property
+    def _students_by_set(self) -> dict[str, list[str]]:
+        by: dict[str, list[str]] = defaultdict(list)
+        for sid, code in self.enrolments:
+            by[code].append(sid)
+        return {code: sorted(ids) for code, ids in by.items()}
+
+    @cached_property
+    def _periods_by_set(self) -> dict[str, frozenset[str]]:
+        by: dict[str, set[str]] = defaultdict(set)
+        for lesson in self.lessons:
+            by[lesson.set_code].add(lesson.period)
+        return {code: frozenset(p) for code, p in by.items()}
+
     def sets_of_student(self, sid: str) -> list[str]:
         return self._sets_by_student.get(sid, [])
+
+    def students_of_set(self, code: str) -> list[str]:
+        return self._students_by_set.get(code, [])
+
+    def size(self, code: str) -> int:
+        return len(self.students_of_set(code))
+
+    def periods_of_set(self, code: str) -> frozenset[str]:
+        return self._periods_by_set.get(code, frozenset())
+
+    def parallel_sets(self, s: SchoolSet) -> list[SchoolSet]:
+        """Sets of the same course and grade, this one included."""
+        return [p for p in self.sets_of_course(s.course) if p.grade == s.grade]
 
     def sets_of_course(self, course: str) -> list[SchoolSet]:
         return self._sets_by_course.get(course, [])

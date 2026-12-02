@@ -1,6 +1,10 @@
-import { ScreenPlaceholder } from "@/components/screen-placeholder";
-import { screenBySlug } from "@/lib/screens";
+import { MoveScreen } from "@/components/move-screen";
 
 export default function MovesPage() {
-  return <ScreenPlaceholder screen={screenBySlug("moves")} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold text-balance">Student moves</h1>
+      <MoveScreen />
+    </div>
+  );
 }

@@ -170,3 +170,77 @@ export function approveSelection(
 ): Promise<{ id: string; status: string; report: Report }> {
   return post(`/selections/${encodeURIComponent(id)}/approve`, { reasons });
 }
+
+// ---------------------------------------------------------------- set moves and seats (day 8)
+
+export type Suggestion = { kind: string; detail: string; entities: string[] };
+
+export type MoveReport = Report & { suggestions: Suggestion[] };
+
+export type SetCount = {
+  code: string;
+  course: string;
+  before: number;
+  after: number;
+  capacity: number;
+  min_size: number;
+};
+
+export type MoveCheck = { report: MoveReport; sets: SetCount[] };
+
+export type MoveRequest = { from_set: string; to_set: string };
+
+export type SeatRow = {
+  code: string;
+  course: string;
+  course_name: string;
+  grade: number;
+  block: string | null;
+  teacher: string | null;
+  room: string | null;
+  size: number;
+  capacity: number;
+  min_size: number;
+  below_min: boolean;
+  unbalanced: boolean;
+  shares_with: string | null;
+};
+
+export type TimetableLesson = {
+  period_id: string;
+  week: "A" | "B";
+  day: "Mon" | "Tue" | "Wed" | "Thu" | "Fri";
+  period: number; // 0 is registration
+  set: string;
+  course: string;
+  course_name: string;
+  teacher: string;
+  room: string;
+};
+
+export type StudentTimetable = { student_id: string; sets: string[]; lessons: TimetableLesson[] };
+
+export function validateMove(studentId: string, move: MoveRequest): Promise<MoveCheck> {
+  return post(`/students/${encodeURIComponent(studentId)}/move/validate`, move);
+}
+
+export function submitMove(
+  studentId: string,
+  move: MoveRequest,
+): Promise<{ id: string; report: MoveReport }> {
+  return post(`/students/${encodeURIComponent(studentId)}/move`, move);
+}
+
+export function getSets(filter: {
+  grade?: number;
+  course?: string;
+  block?: string;
+}): Promise<SeatRow[]> {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filter)) if (value) params.set(key, String(value));
+  return apiFetch(`/sets?${params}`);
+}
+
+export function getStudentTimetable(studentId: string): Promise<StudentTimetable> {
+  return apiFetch(`/timetable/student/${encodeURIComponent(studentId)}`);
+}

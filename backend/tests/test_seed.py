@@ -189,6 +189,13 @@ def test_demo_teachers_teach_the_scenario_sets(school):
     assert part_timer.department == "Physical Education" and part_timer.unavailable
 
 
+def test_scenario_8_set_is_full_and_a_parallel_set_has_seats(school):
+    full = next(s for s in school.sets if s.code == "9L2CHI-1")
+    assert full.size == full.capacity
+    parallels = [s for s in school.sets if s.course is full.course and s is not full]
+    assert any(s.size < s.capacity and s.column == full.column for s in parallels)
+
+
 # ---------------------------------------------------------------- the loaded database
 
 

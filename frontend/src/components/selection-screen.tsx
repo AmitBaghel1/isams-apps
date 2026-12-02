@@ -54,19 +54,19 @@ const PROGRAMMES: Record<number, { code: string; label: string }[]> = {
   12: [{ code: "IBDP", label: "IB Diploma" }],
 };
 
-const SEVERITY_STYLE = {
+export const SEVERITY_STYLE = {
   hard: "destructive",
   soft: "outline",
   info: "secondary",
 } as const;
 
-const STATUS = {
+export const STATUS = {
   pass: { label: "Passes every rule", variant: "secondary" },
   warn: { label: "Needs an override reason", variant: "outline" },
   fail: { label: "Fails a hard rule", variant: "destructive" },
 } as const;
 
-function useDebounced<T>(value: T, ms: number): T {
+export function useDebounced<T>(value: T, ms: number): T {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), ms);

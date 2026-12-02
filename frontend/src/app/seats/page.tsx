@@ -1,6 +1,10 @@
-import { ScreenPlaceholder } from "@/components/screen-placeholder";
-import { screenBySlug } from "@/lib/screens";
+import { SeatBoard } from "@/components/seat-board";
 
 export default function SeatsPage() {
-  return <ScreenPlaceholder screen={screenBySlug("seats")} />;
+  return (
+    <div className="flex flex-col gap-4">
+      <h1 className="text-2xl font-semibold text-balance">Seat board</h1>
+      <SeatBoard />
+    </div>
+  );
 }

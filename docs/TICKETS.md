@@ -352,6 +352,14 @@ On screen:
 - Scenario 8 (a full set) returns `SEAT_AVAILABLE` and suggests the parallel set.
 - A valid move passes, and the seat board shows the seat counts the move would produce.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 2 Dec 2026:
+- **Scenario 8 data:** the seed caps `9L2CHI-1` at its current 17 students, so it's full. Its parallel sets `9L2CHI-2` and `9L2CHI-3`, in the same language block, have seats.
+- **`SET_MIN_SIZE`:** uses each set's own `min_size`, with the `rules.yaml` threshold as the fallback. It flags a move when the source set ends up below its minimum. (Assumption.)
+- **`SET_BALANCE`:** flags a move only when parallel sets end up more than 4 apart *and* the gap is wider than before. (Assumption.)
+- **Clash check:** skipped when the source and target sets share a block. This covers every language move.
+- **Seat counts:** the Student moves screen shows before→after counts for the source, the target and their parallel sets. The Seat board shows current counts.
+- **Who submits:** the timetabler for any grade, and coordinators for their own grades. Approving a `set_move` request belongs to the approval queue (day 12).
+
 ## Day 9: Placement
 
 **Goal:** find every clash-free set combination for a new student.

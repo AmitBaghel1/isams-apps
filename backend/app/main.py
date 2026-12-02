@@ -11,6 +11,14 @@ from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_
 from app.config import Programme, load_config
 from app.db import DbStatus, check_db
 from app.engine import resolve_selection, validate_selection
+from app.moves import (
+    BadMove,
+    MoveRequest,
+    list_sets,
+    save_move,
+    student_timetable,
+    validate_move,
+)
 from app.rules.base import Report
 from app.selection_store import (
     AlreadyDecided,
@@ -78,6 +86,11 @@ def already_decided(_: Request, exc: AlreadyDecided) -> JSONResponse:
 
 @app.exception_handler(NotSaveable)
 def not_saveable(_: Request, exc: NotSaveable) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(BadMove)
+def bad_move(_: Request, exc: BadMove) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
@@ -187,3 +200,49 @@ def selections_approve(
     """Re-check against the latest snapshot, then approve. Soft rules need a reason each."""
     report = approve_selection(CONFIG, user, request_id, reasons)
     return {"id": request_id, "status": "approved", "report": report}
+
+
+# ---------------------------------------------------------------- set moves (day 8)
+
+
+def _student_in_scope(student_id: str, user: DemoUser):
+    state = get_state()
+    student = state.students.get(student_id)
+    if student is None:
+        raise UnknownRecord(f"Unknown student: {student_id}")
+    user.require_grade(student.grade)
+    return state
+
+
+@app.post("/students/{student_id}/move/validate")
+def move_validate(
+    student_id: str, request: MoveRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Check moving a student from one set to another. Saves nothing."""
+    state = _student_in_scope(student_id, user)
+    return validate_move(state, CONFIG, student_id, request)
+
+
+@app.post("/students/{student_id}/move", status_code=201)
+def move_submit(
+    student_id: str, request: MoveRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Save a set-move request with its report, for the timetabler to approve."""
+    return save_move(get_state(), CONFIG, user, student_id, request)
+
+
+@app.get("/sets")
+def sets(
+    _: Annotated[DemoUser, Depends(current_user)],
+    grade: int | None = None,
+    course: str | None = None,
+    block: str | None = None,
+) -> list[dict]:
+    """The seat board: filled and capacity for each set. Seat counts only, no students."""
+    return list_sets(get_state(), CONFIG, grade, course, block)
+
+
+@app.get("/timetable/student/{student_id}")
+def timetable_student(student_id: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """A student's lessons, derived from their enrolments, sets and lessons."""
+    return student_timetable(_student_in_scope(student_id, user), student_id)
