@@ -69,17 +69,24 @@ def _languages(courses: list[Course]) -> set[str]:
     return spoken
 
 
-@rule("SEL_TOTAL_50", "selection")
-def total_50(sel: Selection) -> list[Finding]:
-    cycle = sel.cfg.curriculum.cycle_lessons
+def lesson_total(sel: Selection) -> int:
+    """Lessons per cycle: the fixed subjects, the chosen courses, and EAL in place of what
+    it replaces. The screen shows this number; it never adds lessons up itself."""
     fixed = {c.name: c.lessons * c.picks for c in sel.programme.components if not c.options}
     total = sum(fixed.values()) + sum(c.lessons for c in sel.courses())
     if sel.eal and sel.programme.eal:
         total += sel.programme.eal.lessons - sum(
             fixed.get(n, 0) for n in sel.programme.eal.replaces
         )
+    return total
+
+
+@rule("SEL_TOTAL_50", "selection")
+def total_50(sel: Selection) -> list[Finding]:
+    cycle = sel.cfg.curriculum.cycle_lessons
+    total = lesson_total(sel)
     # ASSUMPTION (1 Dec 2026): a 4th HL's extra lessons replace study periods.
-    study = fixed.get("Study periods", 0)
+    study = next((c.lessons for c in sel.programme.components if c.name == "Study periods"), 0)
     if total == cycle or (sel.programme.ib and cycle < total <= cycle + study):
         return []
     return [

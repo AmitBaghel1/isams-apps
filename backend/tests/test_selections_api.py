@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from app.config import load_config
 from app.engine import validate_selection
 from app.main import app
+from app.selection_store import choices_from_enrolments
 from app.selections import SelectionRequest
 from app.settings import settings
 from app.state import get_state
@@ -59,32 +60,6 @@ def test_unknown_student_is_404(client, db_status):
         "/selections/validate", json=request, headers={"X-Demo-User": "timetabler"}
     )
     assert response.status_code == 404
-
-
-def choices_from_enrolments(state, cfg, sid):
-    """Turn a seeded student's sets back into the choices they made."""
-    s = state.students[sid]
-    programme = cfg.curriculum.programmes[s.programme]
-    fixed = {c.name for c in programme.components if not c.options}
-    language_slot = next(
-        (c.name for c in programme.components if c.name in ("Language", "Additional Language")),
-        None,
-    )
-    arts = next((c.options for c in programme.components if c.name == "The Arts"), [])
-    choices: dict = {}
-    for code in state.sets_of_student(sid):
-        course = state.courses[state.sets[code].course]
-        if course.code == "REG" or course.name in fixed:
-            continue
-        if course.name == "EAL":
-            choices["EAL"] = True
-        elif course.language and language_slot:
-            choices[language_slot] = course.code
-        elif course.name in (arts or []):
-            choices["The Arts"] = course.code
-        else:
-            choices.setdefault("Subjects", []).append(course.code)
-    return choices
 
 
 def test_every_seeded_student_passes_the_day_5_rules(db_status):

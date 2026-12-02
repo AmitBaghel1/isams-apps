@@ -41,6 +41,7 @@ class Report(BaseModel):
     snapshot_version: int
     violations: list[Violation]
     suggestions: list[Suggestion] = []
+    total_lessons: int | None = None  # subject selections: worked out here, shown by the screen
 
     @classmethod
     def of(cls, violations: list[Violation], snapshot_version: int) -> "Report":

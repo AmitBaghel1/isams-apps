@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -12,6 +12,16 @@ from app.config import Programme, load_config
 from app.db import DbStatus, check_db
 from app.engine import resolve_selection, validate_selection
 from app.rules.base import Report
+from app.selection_store import (
+    AlreadyDecided,
+    NotApprovable,
+    NotSaveable,
+    approve_selection,
+    choices_from_enrolments,
+    save_selection,
+    search_students,
+    selection_options,
+)
 from app.selections import SelectionRequest
 from app.settings import settings
 from app.state import UnknownRecord, get_state
@@ -52,6 +62,23 @@ def unknown_user(_: Request, exc: UnknownUser) -> JSONResponse:
 @app.exception_handler(UnknownRecord)
 def unknown_record(_: Request, exc: UnknownRecord) -> JSONResponse:
     return JSONResponse(status_code=404, content={"detail": str(exc)})
+
+
+@app.exception_handler(NotApprovable)
+def not_approvable(_: Request, exc: NotApprovable) -> JSONResponse:
+    return JSONResponse(
+        status_code=409, content={"detail": str(exc), "report": exc.report.model_dump()}
+    )
+
+
+@app.exception_handler(AlreadyDecided)
+def already_decided(_: Request, exc: AlreadyDecided) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+@app.exception_handler(NotSaveable)
+def not_saveable(_: Request, exc: NotSaveable) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
 @app.exception_handler(OutOfScope)
@@ -105,3 +132,58 @@ def selections_validate(
     state = get_state()
     user.require_grade(resolve_selection(state, CONFIG, request).grade)
     return validate_selection(state, CONFIG, request)
+
+
+@app.get("/students")
+def students(q: str, user: Annotated[DemoUser, Depends(current_user)]) -> list[dict]:
+    """Search students in the grades this user covers, by ID or name."""
+    return search_students(get_state(), user, q)
+
+
+@app.get("/students/{student_id}/selection")
+def student_selection(student_id: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """The student's current choices, worked out from their enrolments (the form's pre-fill)."""
+    state = get_state()
+    student = state.students.get(student_id)
+    if student is None:
+        raise UnknownRecord(f"Unknown student: {student_id}")
+    user.require_grade(student.grade)
+    return {
+        "student_id": student.id,
+        "programme": student.programme,
+        "choices": choices_from_enrolments(state, CONFIG, student.id),
+        "record": {
+            "id": student.id,
+            "name": student.name,
+            "grade": student.grade,
+            "residency": student.residency,
+            "mtl_status": student.mtl_status,
+            "home_language": student.home_language,
+            "tutor_group": student.tutor_group,
+            "band": student.band,
+        },
+    }
+
+
+@app.get("/selections/options/{programme}")
+def selections_options(programme: str, _: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    return selection_options(get_state(), CONFIG, programme)
+
+
+@app.post("/selections", status_code=201)
+def selections_save(
+    request: SelectionRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Save a subject-selection request with its report. Existing students only."""
+    return save_selection(get_state(), CONFIG, user, request)
+
+
+@app.post("/selections/{request_id}/approve")
+def selections_approve(
+    request_id: str,
+    user: Annotated[DemoUser, Depends(current_user)],
+    reasons: Annotated[dict[str, str], Body(embed=True)] = {},  # noqa: B006
+) -> dict:
+    """Re-check against the latest snapshot, then approve. Soft rules need a reason each."""
+    report = approve_selection(CONFIG, user, request_id, reasons)
+    return {"id": request_id, "status": "approved", "report": report}

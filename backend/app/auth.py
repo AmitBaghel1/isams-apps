@@ -35,6 +35,15 @@ class DemoUser:
             return
         raise OutOfScope(f"{self.username} can't access grade {grade} records")
 
+    def require_selection_approver(self, grade: int) -> None:
+        """Subject selections: the coordinator for the grade; for G7-8, which has no
+        coordinator, the timetabler (decision of 2 Dec 2026)."""
+        if self.role.endswith("_coordinator") and grade in self.grades:
+            return
+        if self.role == "timetabler" and grade in (7, 8):
+            return
+        raise OutOfScope(f"{self.username} can't approve grade {grade} subject selections")
+
     def require_teacher(self, teacher_code: str) -> None:
         """Acting on a teacher's lessons: the timetabler, or that teacher themself."""
         if self.role == "timetabler":

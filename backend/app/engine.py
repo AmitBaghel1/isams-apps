@@ -3,7 +3,7 @@
 from app.config import Config
 from app.rules import ib, igcse, selection  # noqa: F401  (registers the rules)
 from app.rules.base import REGISTRY, Report, Violation
-from app.rules.selection import Selection
+from app.rules.selection import Selection, lesson_total
 from app.selections import SelectionRequest
 from app.state import State, UnknownRecord
 
@@ -63,4 +63,7 @@ def resolve_selection(state: State, cfg: Config, request: SelectionRequest) -> S
 
 
 def validate_selection(state: State, cfg: Config, request: SelectionRequest) -> Report:
-    return run("selection", resolve_selection(state, cfg, request), cfg, state.version)
+    sel = resolve_selection(state, cfg, request)
+    report = run("selection", sel, cfg, state.version)
+    report.total_lessons = lesson_total(sel)
+    return report

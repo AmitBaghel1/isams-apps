@@ -40,6 +40,7 @@ class Student:
     home_language: str | None
     band: str | None
     tutor_group: str | None
+    name: str | None = None  # synthetic school only; the real import keeps IDs, never names
 
 
 @dataclass(frozen=True)
@@ -125,7 +126,7 @@ def load_state() -> State:
             r[0]: Student(*r)
             for r in conn.execute(
                 "select id, grade, programme_code, pathway, residency, mtl_status,"
-                " home_language, band, tutor_group from students"
+                " home_language, band, tutor_group, name from students"
             )
         }
         sets = {

@@ -315,6 +315,17 @@ Open: the config offers English A Lang & Lit at HL only, but the real data is mo
 - A valid selection saves and approves.
 - A teacher can't open the screen.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 2 Dec 2026:
+- The form is driven by `GET /selections/options/{programme}`, not `/curriculum`. There are new endpoints for student search, the pre-fill and the options.
+- The report carries `total_lessons`, worked out by the backend.
+- Approving records the choices only. It changes no enrolment and doesn't bump the snapshot version.
+- The approver is the coordinator for the grade; the timetabler approves only for G7–8.
+- An existing student's form is pre-filled from their enrolments.
+
+On screen:
+- Rules that name particular subjects appear under their slot. Whole-selection rules (the lesson total, six subjects, the HL/SL split) appear in the report panel only.
+- The fee shows as "fee applies" on the course, and the exam note as an info rule in the report.
+
 ## Day 8: Set moves and seat board
 
 **Goal:** move a student between sets with seat and clash checks.

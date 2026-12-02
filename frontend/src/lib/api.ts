@@ -25,14 +25,29 @@ export function setDemoUser(username: string | null) {
   demoUser = username;
 }
 
+/** An API error with its status and body (e.g. a 409 carries the report that blocked it). */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly body: { detail?: string; report?: Report } | null,
+  ) {
+    super(body?.detail ?? `API returned ${status}`);
+  }
+}
+
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (demoUser) headers.set("X-Demo-User", demoUser);
+  if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init, headers });
   if (!response.ok) {
-    throw new Error(`API returned ${response.status}`);
+    throw new ApiError(response.status, await response.json().catch(() => null));
   }
   return (await response.json()) as T;
+}
+
+function post<T>(path: string, body: unknown): Promise<T> {
+  return apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
 }
 
 export function getHealth(signal?: AbortSignal): Promise<Health> {
@@ -45,4 +60,113 @@ export function getDemoUsers(): Promise<DemoUser[]> {
 
 export function getMe(): Promise<DemoUser> {
   return apiFetch<DemoUser>("/me");
+}
+
+// ---------------------------------------------------------------- reports and selections
+
+export type Severity = "hard" | "soft" | "info";
+
+export type Violation = { rule: string; severity: Severity; message: string; entities: string[] };
+
+export type Report = {
+  status: "pass" | "warn" | "fail";
+  snapshot_version: number;
+  violations: Violation[];
+  total_lessons: number | null;
+};
+
+export type Choices = Record<string, string | string[] | boolean | null>;
+
+export type Profile = {
+  grade: number;
+  residency: "SC" | "PR" | "International";
+  mtl_status: "MTL" | "MTL-in-lieu" | "Exempt" | "Not applicable";
+  home_language: string | null;
+};
+
+export type SelectionRequest = {
+  student_id?: string;
+  student?: Profile;
+  programme: string;
+  choices: Choices;
+};
+
+export type StudentHit = {
+  id: string;
+  name: string | null;
+  grade: number;
+  programme: string;
+  tutor_group: string | null;
+  band: string | null;
+};
+
+export type StudentRecord = StudentHit & {
+  residency: string;
+  mtl_status: string;
+  home_language: string | null;
+};
+
+export type Prefill = {
+  student_id: string;
+  programme: string;
+  choices: Choices;
+  record: StudentRecord;
+};
+
+export type CourseOption = {
+  code: string;
+  name: string;
+  lessons: number;
+  runs: boolean;
+  language: string | null;
+  home_language: boolean;
+};
+
+export type IbCourseOption = {
+  name: string;
+  levels: { level: "HL" | "SL"; code: string; runs: boolean }[];
+};
+
+export type Slot = {
+  name: string;
+  title: string;
+  picks: number;
+  courses: (CourseOption | IbCourseOption)[];
+};
+
+export type SelectionOptions = {
+  programme: string;
+  name: string;
+  cycle_lessons: number;
+  fixed: { name: string; lessons: number }[];
+  eal: boolean;
+  ib: boolean;
+  slots: Slot[];
+};
+
+export function searchStudents(q: string): Promise<StudentHit[]> {
+  return apiFetch(`/students?q=${encodeURIComponent(q)}`);
+}
+
+export function getPrefill(studentId: string): Promise<Prefill> {
+  return apiFetch(`/students/${encodeURIComponent(studentId)}/selection`);
+}
+
+export function getSelectionOptions(programme: string): Promise<SelectionOptions> {
+  return apiFetch(`/selections/options/${encodeURIComponent(programme)}`);
+}
+
+export function validateSelection(request: SelectionRequest): Promise<Report> {
+  return post("/selections/validate", request);
+}
+
+export function saveSelection(request: SelectionRequest): Promise<{ id: string; report: Report }> {
+  return post("/selections", request);
+}
+
+export function approveSelection(
+  id: string,
+  reasons: Record<string, string>,
+): Promise<{ id: string; status: string; report: Report }> {
+  return post(`/selections/${encodeURIComponent(id)}/approve`, { reasons });
 }
