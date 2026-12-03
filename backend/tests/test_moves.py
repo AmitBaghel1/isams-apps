@@ -83,7 +83,7 @@ def test_moving_out_of_a_small_set_needs_a_reason(db_status):
         x
         for x in sorted(s.sets.values(), key=lambda x: x.code)
         if x.course != "REG"
-        and 0 < s.size(x.code) <= x.min_size
+        and 0 < s.taught_size(x.code) <= x.min_size
         and any(p.code != x.code and p.block == x.block for p in s.parallel_sets(x))
     )
     target = next(
@@ -161,6 +161,11 @@ def rules_for(st, sid, src, dst):
 def test_set_balance_flags_only_a_move_that_widens_the_gap(two_sets):
     assert "SET_BALANCE" in rules_for(two_sets, "S0011", "ECO-2", "ECO-1")  # 11 v 6: gap 5
     assert "SET_BALANCE" not in rules_for(two_sets, "S0001", "ECO-1", "ECO-2")  # 9 v 8
+
+
+def test_set_min_size_counts_a_joint_pair_as_one_class(two_sets):
+    joint = replace(two_sets, joint=frozenset({frozenset({"ECO-1", "ECO-2"})}))
+    assert "SET_MIN_SIZE" not in rules_for(joint, "S0011", "ECO-2", "ECO-1")  # 17 taught together
 
 
 def test_set_min_size_uses_the_sets_own_minimum(two_sets):

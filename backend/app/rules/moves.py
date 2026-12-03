@@ -86,10 +86,17 @@ def move_same_course(m: Move) -> list[Finding]:
 @rule("SET_MIN_SIZE", "move")
 def set_min_size(m: Move) -> list[Finding]:
     s, least = m.source, min_size(m.source, m.cfg)
-    after = m.after.size(s.code)
+    after = m.after.taught_size(s.code)  # a joint HL/SL pair counts as one class
     if after >= least:
         return []
-    return [Finding(f"{s.code} would drop to {after}, below its minimum of {least}.", (s.code,))]
+    other = m.after.partner.get(s.code)
+    taught = f" (taught with {other})" if other else ""
+    return [
+        Finding(
+            f"{s.code}{taught} would drop to {after}, below its minimum of {least}.",
+            (s.code, other) if other else (s.code,),
+        )
+    ]
 
 
 @rule("SET_BALANCE", "move")

@@ -359,6 +359,7 @@ On screen:
 - **Clash check:** skipped when the source and target sets share a block. This covers every language move.
 - **Seat counts:** the Student moves screen shows before→after counts for the source, the target and their parallel sets. The Seat board shows current counts.
 - **Who submits:** the timetabler for any grade, and coordinators for their own grades. Approving a `set_move` request belongs to the approval queue (day 12).
+- **Fix of 3 Dec 2026:** `SET_MIN_SIZE` and the Seat board's "below min" flag count a joint IB HL/SL pair as one class, because the pair is taught together in one room. This removed 120 false flags. The remaining 39 small sets (minority languages, EAL and some ab initio) really are taught on their own.
 
 ## Day 9: Placement
 

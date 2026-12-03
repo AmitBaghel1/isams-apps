@@ -130,7 +130,6 @@ def list_sets(
 ) -> list[dict]:
     """The seat board: every set's filled and capacity counts. No student data."""
     limit = cfg.rules.thresholds.set_balance_max_difference
-    joint = {code: next(iter(pair - {code})) for pair in state.joint for code in pair}
     rows = []
     for s in sorted(state.sets.values(), key=lambda s: (s.grade, s.course, s.code)):
         if s.course == "REG" or (grade and s.grade != grade):
@@ -150,9 +149,9 @@ def list_sets(
                 "size": state.size(s.code),
                 "capacity": s.capacity,
                 "min_size": min_size(s, cfg),
-                "below_min": state.size(s.code) < min_size(s, cfg),
+                "below_min": state.taught_size(s.code) < min_size(s, cfg),
                 "unbalanced": len(sizes) > 1 and max(sizes) - min(sizes) > limit,
-                "shares_with": joint.get(s.code),
+                "shares_with": state.partner.get(s.code),
             }
         )
     return rows

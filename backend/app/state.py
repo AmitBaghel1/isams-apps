@@ -126,6 +126,16 @@ class State:
     def size(self, code: str) -> int:
         return len(self.students_of_set(code))
 
+    @cached_property
+    def partner(self) -> dict[str, str]:
+        """Joint sets: an IB HL set and the SL set taught with it, each to the other."""
+        return {code: next(iter(pair - {code})) for pair in self.joint for code in pair}
+
+    def taught_size(self, code: str) -> int:
+        """Students in the room: a joint pair is taught as one class."""
+        other = self.partner.get(code)
+        return self.size(code) + (self.size(other) if other else 0)
+
     def periods_of_set(self, code: str) -> frozenset[str]:
         return self._periods_by_set.get(code, frozenset())
 
