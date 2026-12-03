@@ -42,6 +42,7 @@ from app.selection_store import (
 from app.selections import SelectionRequest
 from app.settings import settings
 from app.state import UnknownRecord, get_state
+from app.timetable import BadChange, ChangeRequest, validate
 
 # Fail fast: a bad curriculum file stops the API at startup with a ConfigError.
 CONFIG = load_config(settings.config_dir)
@@ -100,6 +101,11 @@ def not_saveable(_: Request, exc: NotSaveable) -> JSONResponse:
 
 @app.exception_handler(BadMove)
 def bad_move(_: Request, exc: BadMove) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(BadChange)
+def bad_change(_: Request, exc: BadChange) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
@@ -297,3 +303,15 @@ def find_sets_apply(
 ) -> dict:
     """Turn a chosen combination into set_move requests for the timetabler."""
     return apply_find_sets(get_state(), CONFIG, user, student_id, body.sets)
+
+
+# ---------------------------------------------------------------- timetable changes (day 10)
+
+
+@app.post("/requests/validate")
+def requests_validate(
+    request: ChangeRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> Report:
+    """Check one or several timetable changes together on a trial copy. Saves nothing.
+    Teachers may change only their own lessons; the timetabler any lesson."""
+    return validate(get_state(), CONFIG, user, request)

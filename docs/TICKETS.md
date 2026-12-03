@@ -417,6 +417,18 @@ On screen:
 - Scenario 2 returns `STUDENTS_FREE` naming the 4 students.
 - Scenario 3 passes.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 3 Dec 2026:
+- **Study is free time:** IB study periods don't count as a clash for `STUDENTS_FREE`, set moves or placement. Every seeded student is busy in all 50 periods, so without this no lesson move could ever pass. G7–10 have no study periods, so for them only swaps can pass.
+- **Scenario 2 data:** the seed moves students between the parallel `11PHYHL` sets in one block (nobody's timetable changes), so that exactly 4 of `11ECOHL-1`'s students are in `11PHYHL-2`. It then holds one HL-only `11PHYHL-2` lesson in study time (`A-WED-P4`) and moves one other lesson out of `11ECOHL-1`'s room at that period, so the move fails on `STUDENTS_FREE` alone.
+- **Scenario 1:** a room change of `9CHE-1`'s `B-MON-P2` lesson into a booked lab. Suggestions show the top 3 free rooms of the right type that fit the class, same building first.
+- **Joint HL/SL pairs:** their shared lessons move, swap and change room or teacher together.
+- **Swaps trade slots:** each lesson takes the other's period *and room*, so neither room is double-booked. A teacher's two lessons are checked as one change (`SWAP_ATOMIC`), so a swap passes even though each half alone would clash with the other.
+- **Lesson moves keep their room.** When that room is booked at a suggested period, the suggestion names a free room too, and the move plus room change is checked together.
+- **`ROOM_TYPE`:** hard when a specialist course (`specialist_rooms` in `rules.yaml`) is put in the wrong type of room, soft when another course leaves its usual type of room.
+- **`TEACHER_FREE`** includes a part-timer's unavailable periods. **`TEACHER_LOAD`** uses each teacher's own limits, with `rules.yaml` as the fallback. With 5 periods a day and a daily limit of 5, only the cycle limit can actually be exceeded.
+- **Registration periods** can't be changed or targeted (400). Teachers may change only their own lessons; the timetabler any lesson; coordinators get 403.
+- **Suggestions** are given for a single change only (marked as a shortcut); a request with several changes gets its report without suggestions.
+
 ## Day 11: Viewer and request form
 
 **Goal:** teachers request changes on screen; everyone views timetables.

@@ -45,12 +45,12 @@ def clashes(m: Move) -> list[tuple[str, list[str]]]:
     """The student's other sets that meet in the target set's periods."""
     if m.target.block and m.target.block == m.source.block:
         return []  # same block, same periods: the student was already free (language moves)
-    mine = m.after.periods_of_set(m.target.code)
+    mine = m.after.busy_periods(m.target.code)
     found = []
     for code in m.after.sets_of_student(m.student.id):
         if code == m.target.code:
             continue
-        overlap = sorted(mine & m.after.periods_of_set(code))
+        overlap = sorted(mine & m.after.busy_periods(code))
         if overlap:
             found.append((code, overlap))
     return found

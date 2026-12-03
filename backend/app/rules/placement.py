@@ -35,7 +35,7 @@ def seats(p: Placement) -> list[Finding]:
 def no_clash(p: Placement) -> list[Finding]:
     found = []
     for a, b in combinations(sorted(p.sets), 2):
-        overlap = sorted(p.state.periods_of_set(a) & p.state.periods_of_set(b))
+        overlap = sorted(p.state.busy_periods(a) & p.state.busy_periods(b))
         if overlap:
             found.append(
                 Finding(f"{a} and {b} both meet at {', '.join(overlap)}.", (a, b, *overlap))

@@ -11,6 +11,10 @@ from functools import cached_property
 
 from app.db import connect
 
+# Decision of 3 Dec 2026: IB study periods are free time, so a student in study can take a
+# lesson then. Student clash checks (moves, placement, STUDENTS_FREE) skip these courses.
+FREE_TIME = frozenset({"IB-STU"})
+
 
 class UnknownRecord(Exception):
     """A request names a student, set, course or programme that doesn't exist (HTTP 404)."""
@@ -64,11 +68,29 @@ class Lesson:
 
 
 @dataclass(frozen=True)
+class Room:
+    code: str
+    block: str
+    capacity: int
+    type: str
+
+
+@dataclass(frozen=True)
+class Teacher:
+    code: str
+    can_teach: frozenset[str]  # course codes
+    max_per_day: int | None
+    max_per_cycle: int | None
+    unavailable: frozenset[str]  # period ids (part-timers' days off)
+
+
+@dataclass(frozen=True)
 class Change:
-    """Day 5 supports enrolment changes; lesson, room and teacher changes come on day 10."""
+    """Enrolment changes (set moves, placement) and lesson changes (day 10)."""
 
     add: tuple[tuple[str, str], ...] = ()  # (student_id, set_code)
     remove: tuple[tuple[str, str], ...] = ()
+    lessons: tuple[tuple[Lesson, Lesson], ...] = ()  # (before, after), applied in order
 
 
 @dataclass(frozen=True, eq=False)
@@ -80,6 +102,9 @@ class State:
     enrolments: frozenset[tuple[str, str]]
     lessons: tuple[Lesson, ...]
     joint: frozenset[frozenset[str]] = field(default_factory=frozenset)
+    rooms: dict[str, Room] = field(default_factory=dict)
+    teachers: dict[str, Teacher] = field(default_factory=dict)
+    lesson_periods: tuple[str, ...] = ()  # the 50 teaching periods (not registration)
 
     def apply(self, change: Change) -> "State":
         for sid, code in (*change.add, *change.remove):
@@ -87,7 +112,32 @@ class State:
                 raise UnknownRecord(f"Unknown student: {sid}")
             if code not in self.sets:
                 raise UnknownRecord(f"Unknown set: {code}")
-        return replace(self, enrolments=(self.enrolments - set(change.remove)) | set(change.add))
+        lessons = list(self.lessons)
+        for old, new in change.lessons:
+            if old not in lessons:
+                raise UnknownRecord(f"{old.set_code} has no lesson at {old.period}")
+            lessons[lessons.index(old)] = new
+        return replace(
+            self,
+            enrolments=(self.enrolments - set(change.remove)) | set(change.add),
+            lessons=tuple(lessons),
+        )
+
+    def lesson(self, code: str, period: str) -> Lesson:
+        found = next((x for x in self.lessons_at(period) if x.set_code == code), None)
+        if found is None:
+            raise UnknownRecord(f"{code} has no lesson at {period}")
+        return found
+
+    @cached_property
+    def _lessons_by_period(self) -> dict[str, list[Lesson]]:
+        by: dict[str, list[Lesson]] = defaultdict(list)
+        for lesson in self.lessons:
+            by[lesson.period].append(lesson)
+        return by
+
+    def lessons_at(self, period: str) -> list[Lesson]:
+        return self._lessons_by_period.get(period, [])
 
     @cached_property
     def _sets_by_student(self) -> dict[str, list[str]]:
@@ -139,6 +189,12 @@ class State:
     def periods_of_set(self, code: str) -> frozenset[str]:
         return self._periods_by_set.get(code, frozenset())
 
+    def busy_periods(self, code: str) -> frozenset[str]:
+        """The periods a set keeps its students busy: none for study (free time)."""
+        if self.sets[code].course in FREE_TIME:
+            return frozenset()
+        return self.periods_of_set(code)
+
     def parallel_sets(self, s: SchoolSet) -> list[SchoolSet]:
         """Sets of the same course and grade, this one included."""
         return [p for p in self.sets_of_course(s.course) if p.grade == s.grade]
@@ -188,7 +244,22 @@ def load_state() -> State:
             )
         )
         joint = frozenset(frozenset(r) for r in conn.execute("select set_a, set_b from joint_sets"))
-    return State(version, courses, students, sets, enrolments, lessons, joint)
+        rooms = {
+            r[0]: Room(*r) for r in conn.execute("select code, block, capacity, type from rooms")
+        }
+        teachers = {
+            r[0]: Teacher(r[0], frozenset(r[1]), r[2], r[3], frozenset(r[4]))
+            for r in conn.execute(
+                "select code, can_teach, max_per_day, max_per_cycle, unavailable_periods"
+                " from teachers"
+            )
+        }
+        periods = tuple(
+            r[0] for r in conn.execute("select id from periods where kind = 'lesson' order by id")
+        )
+    return State(
+        version, courses, students, sets, enrolments, lessons, joint, rooms, teachers, periods
+    )
 
 
 _cache: dict[int, State] = {}

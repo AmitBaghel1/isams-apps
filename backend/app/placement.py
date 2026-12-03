@@ -103,7 +103,7 @@ def _search(state: State, grade: int, start: tuple[str, ...], choice_points, cou
     found: list[tuple[str, ...]] = []
 
     def free(codes, busy) -> bool:
-        periods = [state.periods_of_set(c) for c in codes]
+        periods = [state.busy_periods(c) for c in codes]
         if any(state.size(c) >= state.sets[c].capacity for c in codes if c not in start):
             return False
         seen: set[str] = set(busy)
@@ -114,7 +114,7 @@ def _search(state: State, grade: int, start: tuple[str, ...], choice_points, cou
         return True
 
     def busy_of(codes):
-        return frozenset().union(*(state.periods_of_set(c) for c in codes))
+        return frozenset().union(*(state.busy_periods(c) for c in codes))
 
     def pick_courses(chosen, busy, todo):
         if len(found) >= MAX_RESULTS:
@@ -124,7 +124,7 @@ def _search(state: State, grade: int, start: tuple[str, ...], choice_points, cou
             return
         course, rest = todo[0], todo[1:]
         for code in _timings(state, grade, course, set(chosen)):
-            p = state.periods_of_set(code)
+            p = state.busy_periods(code)
             if not busy & p:
                 pick_courses((*chosen, code), busy | p, rest)
 

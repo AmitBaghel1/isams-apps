@@ -6,7 +6,14 @@ import pytest
 from psycopg import sql
 
 from app.db import connect
-from seed.generate import BAND_LETTERS, COHORTS, build_school, tables
+from seed.generate import (
+    BAND_LETTERS,
+    COHORTS,
+    SCENARIO_2_ECONOMICS,
+    SCENARIO_2_PHYSICS,
+    build_school,
+    tables,
+)
 from seed.timetabler import PERIODS, REG_PERIODS
 
 
@@ -61,11 +68,26 @@ def test_no_teacher_or_room_is_double_booked_except_joint_sets(school, rows):
 
 
 def test_every_student_has_50_clash_free_lessons_and_registration(school, sets_of):
+    study = {p for s in school.sets if s.course.code == "IB-STU" for p in s.periods}
     for student in school.students:
-        periods = [p for s in sets_of[student.id] for p in s.periods]
+        taken = sets_of[student.id]
+        periods = [p for s in taken for p in s.periods]
         lessons = [p for p in periods if p in PERIODS]
-        assert len(lessons) == 50 and set(lessons) == set(PERIODS), student.id  # SEL_TOTAL_50
+        assert len(lessons) == 50, student.id  # SEL_TOTAL_50
+        if any(s.code == SCENARIO_2_PHYSICS for s in taken):
+            # Scenario 2: one Physics lesson is in study time, leaving its old period free.
+            (twice,) = [p for p, n in Counter(lessons).items() if n == 2]
+            assert twice in study and len(set(lessons)) == 49, student.id
+        else:
+            assert set(lessons) == set(PERIODS), student.id
         assert sorted(p for p in periods if p in REG_PERIODS) == sorted(REG_PERIODS), student.id
+
+
+def test_scenario_2_four_of_the_economics_class_have_physics_in_study_time(school):
+    by_code = {s.code: s for s in school.sets}
+    eco, phy = by_code[SCENARIO_2_ECONOMICS], by_code[SCENARIO_2_PHYSICS]
+    assert len(set(eco.students) & set(phy.students)) == 4
+    assert set(phy.periods) & set(by_code["11STU-1"].periods)
 
 
 def test_every_set_has_lessons_a_teacher_and_rooms(school):

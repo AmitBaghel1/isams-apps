@@ -52,6 +52,9 @@ IB_GROUP_TARGET = 22  # HL + SL students taught together
 # Scenario 8 (BEHAVIOUR.md section 7): a full set whose parallel sets in the same language
 # block still have seats.
 SCENARIO_8_FULL_SET = "9L2CHI-1"
+# Scenario 2: 4 of the Economics class's students are in this Physics HL set, and one of its
+# HL-only lessons is held in study time, when the rest of the class is free (D: study = free).
+SCENARIO_2_ECONOMICS, SCENARIO_2_PHYSICS = "11ECOHL-1", "11PHYHL-2"
 IB_FILL = 0.85  # IB sets ~85% full so placement has seats to find
 STUDY_HALL_TARGET = 130
 MAX_ATTEMPTS = 1500  # shared-block reshuffles per cohort
@@ -1067,6 +1070,74 @@ def timetable(cfg: Config, cohorts, sets, teachers, rooms, rng):
     return blocks
 
 
+def _free_room(by_code: dict[str, SchoolSet], rooms: list[Room], room: Room, period: str) -> bool:
+    """Free `room` at `period` by moving whoever is in it to a free room of the same type."""
+    if period not in room.busy:
+        return True
+    users = [s for s in by_code.values() if s.rooms.get(period) is room]
+    size = max(s.size for s in users)
+    spare = next(
+        (
+            r
+            for r in rooms
+            if r.type == room.type and r.capacity >= size and period not in r.busy and r is not room
+        ),
+        None,
+    )
+    if spare is None:
+        return False
+    for s in users:
+        s.rooms[period] = spare
+    room.busy.discard(period)
+    spare.busy.add(period)
+    return True
+
+
+def scenario_2(by_code: dict[str, SchoolSet], rooms: list[Room]) -> str:
+    """Set up scenario 2; returns the study period the Physics lesson moves into."""
+    eco, phy = by_code[SCENARIO_2_ECONOMICS], by_code[SCENARIO_2_PHYSICS]
+    cls = set(eco.students)
+    # Same column, same periods: swapping students between these sets changes no timetable.
+    for other in [s for s in by_code.values() if s.course is phy.course and s is not phy]:
+        if other.column != phy.column:
+            continue
+        for sid in [x for x in other.students if x in cls]:
+            out = next(x for x in phy.students if x not in cls)
+            other.students[other.students.index(sid)] = out
+            phy.students[phy.students.index(out)] = sid
+    assert len(cls & set(phy.students)) == 4, "scenario 2 needs exactly 4 shared students"
+
+    assert phy.teacher and eco.teacher
+    study = sorted(by_code["11STU-1"].periods)
+    shared = {p for s in phy.sharers for p in s.periods}
+    eco_shared = {p for s in eco.sharers for p in s.periods}
+    for target in study:
+        day = target.rsplit("-", 1)[0]
+        for source in [p for p in phy.periods if p not in shared]:
+            room = phy.rooms[source]
+            teachers = (phy.teacher, eco.teacher)
+            if target in room.busy or any(
+                target in t.busy | t.unavailable
+                or sum(p.startswith(day) for p in t.busy) >= t.max_per_day
+                for t in teachers
+            ):
+                continue
+            if sum(p.startswith(day) for p in phy.periods) >= 2:
+                continue
+            if sum(p.startswith(day) for p in eco.periods) >= 2:
+                continue  # scenario 2 should fail on STUDENTS_FREE alone
+            eco_room = eco.rooms[next(p for p in eco.periods if p not in eco_shared)]
+            if not _free_room(by_code, rooms, eco_room, target):
+                continue
+            # A new list: sets in one block share the same periods list object.
+            phy.periods = [target if p == source else p for p in phy.periods]
+            phy.rooms[target] = phy.rooms.pop(source)
+            room.busy = (room.busy - {source}) | {target}
+            phy.teacher.busy = (phy.teacher.busy - {source}) | {target}
+            return target
+    raise RuntimeError("no study period fits scenario 2")
+
+
 def build_school(seed: int = SEED) -> School:
     cfg = load_config(settings.config_dir)
     rng = random.Random(seed)
@@ -1090,6 +1161,7 @@ def build_school(seed: int = SEED) -> School:
 
     by_code = {s.code: s for s in sets}
     by_code[SCENARIO_8_FULL_SET].full = True
+    scenario_2(by_code, rooms)
     part_time_pe = next(
         t for t in teachers if t.department == "Physical Education" and t.unavailable
     )
