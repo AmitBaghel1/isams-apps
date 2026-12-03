@@ -19,6 +19,15 @@ from app.moves import (
     student_timetable,
     validate_move,
 )
+from app.placement import (
+    FindSetsApply,
+    PlacementSave,
+    apply_find_sets,
+    approved_selection,
+    find_sets_request,
+    save_new_student,
+    search,
+)
 from app.rules.base import Report
 from app.selection_store import (
     AlreadyDecided,
@@ -161,10 +170,15 @@ def student_selection(student_id: str, user: Annotated[DemoUser, Depends(current
     if student is None:
         raise UnknownRecord(f"Unknown student: {student_id}")
     user.require_grade(student.grade)
+    current = choices_from_enrolments(state, CONFIG, student.id)
+    approved = approved_selection(student.id)
     return {
         "student_id": student.id,
         "programme": student.programme,
-        "choices": choices_from_enrolments(state, CONFIG, student.id),
+        "choices": current,
+        # Find sets is offered when the approved choices differ from the student's sets.
+        "approved": approved,
+        "differs": approved is not None and _same(approved["choices"]) != _same(current),
         "record": {
             "id": student.id,
             "name": student.name,
@@ -246,3 +260,40 @@ def sets(
 def timetable_student(student_id: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
     """A student's lessons, derived from their enrolments, sets and lessons."""
     return student_timetable(_student_in_scope(student_id, user), student_id)
+
+
+def _same(choices: dict) -> dict:
+    """Choices compared without regard to the order of multi-pick slots."""
+    return {k: sorted(v) if isinstance(v, list) else v for k, v in choices.items()}
+
+
+# ---------------------------------------------------------------- placement (day 9)
+
+
+@app.post("/placement/search")
+def placement_search(
+    request: SelectionRequest, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Ranked clash-free set combinations for a new student. Saves nothing."""
+    return search(get_state(), CONFIG, user, request)
+
+
+@app.post("/placement", status_code=201)
+def placement_save(body: PlacementSave, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Save the chosen combination as a new_student request, re-checked first."""
+    return save_new_student(get_state(), CONFIG, user, body)
+
+
+@app.post("/students/{student_id}/find-sets")
+def find_sets(student_id: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Placement for an existing student's approved selection: only changed courses move."""
+    state = _student_in_scope(student_id, user)
+    return search(state, CONFIG, user, find_sets_request(state, CONFIG, student_id))
+
+
+@app.post("/students/{student_id}/find-sets/apply", status_code=201)
+def find_sets_apply(
+    student_id: str, body: FindSetsApply, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Turn a chosen combination into set_move requests for the timetabler."""
+    return apply_find_sets(get_state(), CONFIG, user, student_id, body.sets)

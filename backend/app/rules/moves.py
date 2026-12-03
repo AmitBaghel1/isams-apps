@@ -105,7 +105,7 @@ def set_balance(m: Move) -> list[Finding]:
     limit = m.cfg.rules.thresholds.set_balance_max_difference
     found = []
     for course_set in {m.source.course: m.source, m.target.course: m.target}.values():
-        parallels = m.after.parallel_sets(course_set)
+        parallels = m.after.balance_group(course_set)
         if len(parallels) < 2:
             continue
         codes = [p.code for p in parallels]

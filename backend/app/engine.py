@@ -1,7 +1,7 @@
 """The rules engine: the only authority on whether a request is valid (AGENTS.md)."""
 
 from app.config import Config
-from app.rules import ib, igcse, moves, selection  # noqa: F401  (registers the rules)
+from app.rules import ib, igcse, moves, placement, selection  # noqa: F401  (registers the rules)
 from app.rules.base import REGISTRY, Report, Violation
 from app.rules.selection import Selection, lesson_total
 from app.selections import SelectionRequest

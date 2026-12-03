@@ -382,6 +382,15 @@ On screen:
 - Scenario 7 (a new Korean-speaking IB student) returns ranked options using Korean in Group 1 or 2, within 2 seconds.
 - Each option re-validates green.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 3 Dec 2026:
+- **No tutor bookings:** following D5 (no external tutors), placement books no Home Language tutor or room, so the tutor-bookings ranking step doesn't apply.
+- **Forms and bands as units:** a new G9–10 student joins a form's registration set together with that form's class sets, and a G7–8 student joins one band's sets. Placement searches over these units first, then over the remaining courses.
+- **Scenario 7:** the Korean student is placed with Korean B in Group 2 (`11KORBSL-1`). Korean Language & Literature HL has no G11 set this year, so a Group 1 Korean choice is reported as "no set" instead of placed.
+- **Placement rules:** `SEAT_AVAILABLE`, `MOVE_NO_CLASH` and `SET_BALANCE`, run for the whole combination, on top of the selection rules. Only combinations with no hard violation are listed.
+- **`SET_BALANCE` per block:** it now compares only parallel sets in the same block, for moves, placement and the Seat board. Before, it compared `9GEO` sets across option blocks, which turned every grade 9 placement amber.
+- **Search limit:** the search stops after 500 combinations (marked as a shortcut in the code). Grouping sets with the same lesson times keeps scenario 7 at 24 combinations, found in about 0.01 s.
+- **Find sets:** an approved selection that differs from the student's enrolments keeps the current sets for unchanged courses and searches only the changed ones. Applying it creates one `set_move` request per changed set, each validated with the other moves applied.
+
 ## Day 10: Timetable change rules
 
 **Goal:** every room, teacher, student and set rule for timetable changes is in code.

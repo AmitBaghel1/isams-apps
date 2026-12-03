@@ -136,7 +136,7 @@ def list_sets(
             continue
         if (course and s.course != course) or (block and s.block != block):
             continue
-        sizes = [state.size(p.code) for p in state.parallel_sets(s)]
+        sizes = [state.size(p.code) for p in state.balance_group(s)]
         rows.append(
             {
                 "code": s.code,
@@ -167,6 +167,11 @@ def student_timetable(state: State, sid: str) -> dict:
     if sid not in state.students:
         raise UnknownRecord(f"Unknown student: {sid}")
     mine = set(state.sets_of_student(sid))
+    return {"student_id": sid, "sets": sorted(mine), "lessons": lessons_of(state, mine)}
+
+
+def lessons_of(state: State, mine: set[str]) -> list[dict]:
+    """The lessons of some sets, in timetable order: a timetable or a placement preview."""
     lessons = []
     for lesson in state.lessons:
         if lesson.set_code not in mine:
@@ -188,4 +193,4 @@ def student_timetable(state: State, sid: str) -> dict:
         )
     order = list(DAYS.values())
     lessons.sort(key=lambda x: (str(x["week"]), order.index(str(x["day"])), int(x["period"])))
-    return {"student_id": sid, "sets": sorted(mine), "lessons": lessons}
+    return lessons

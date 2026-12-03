@@ -111,6 +111,8 @@ export type Prefill = {
   programme: string;
   choices: Choices;
   record: StudentRecord;
+  approved: { programme: string; choices: Choices } | null;
+  differs: boolean; // the approved choices differ from the student's sets: offer Find sets
 };
 
 export type CourseOption = {
@@ -243,4 +245,52 @@ export function getSets(filter: {
 
 export function getStudentTimetable(studentId: string): Promise<StudentTimetable> {
   return apiFetch(`/timetable/student/${encodeURIComponent(studentId)}`);
+}
+
+// ---------------------------------------------------------------- placement (day 9)
+
+export type PlacedSet = {
+  code: string;
+  course: string;
+  course_name: string;
+  size: number;
+  capacity: number;
+  joining: boolean;
+};
+
+export type PlacementResult = {
+  rank: number;
+  sets: PlacedSet[];
+  report: Report;
+  lessons: TimetableLesson[];
+};
+
+export type PlacementSearch = {
+  report: Report; // the selection itself
+  required: string[];
+  no_set: string[]; // required courses with no set this year
+  results: PlacementResult[];
+  searched?: number;
+};
+
+export function searchPlacement(request: SelectionRequest): Promise<PlacementSearch> {
+  return post("/placement/search", request);
+}
+
+export function savePlacement(
+  request: SelectionRequest,
+  sets: string[],
+): Promise<{ id: string; report: Report }> {
+  return post("/placement", { request, sets });
+}
+
+export function findSets(studentId: string): Promise<PlacementSearch> {
+  return post(`/students/${encodeURIComponent(studentId)}/find-sets`, {});
+}
+
+export function applyFindSets(
+  studentId: string,
+  sets: string[],
+): Promise<{ requests: { id: string; from_set: string; to_set: string; report: Report }[] }> {
+  return post(`/students/${encodeURIComponent(studentId)}/find-sets/apply`, { sets });
 }

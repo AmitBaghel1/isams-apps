@@ -2,7 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import Link from "next/link";
+
 import { useDemoUser } from "@/components/demo-user";
+import { PlacementResults } from "@/components/placement-results";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +34,9 @@ import {
   approveSelection,
   getPrefill,
   getSelectionOptions,
+  savePlacement,
   saveSelection,
+  searchPlacement,
   searchStudents,
   validateSelection,
 } from "@/lib/api";
@@ -89,19 +94,28 @@ function toGroupRows(codes: string[], options: SelectionOptions): (string | null
   return rows;
 }
 
-export function SelectionScreen() {
+/** Subject selection; with `placement`, the same form finds sets for a new student. */
+export function SelectionScreen({
+  placement = false,
+  initialGrade = 9,
+}: {
+  placement?: boolean;
+  initialGrade?: number;
+}) {
   const { me } = useDemoUser();
-  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [mode, setMode] = useState<"existing" | "new">(placement ? "new" : "existing");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<StudentHit[]>([]);
   const [record, setRecord] = useState<StudentRecord | null>(null);
   const [profile, setProfile] = useState<Profile>({
-    grade: 9,
+    grade: initialGrade,
     residency: "SC",
     mtl_status: "MTL",
     home_language: "Chinese",
   });
-  const [programme, setProgramme] = useState<string | null>(null);
+  const [programme, setProgramme] = useState<string | null>(
+    placement ? PROGRAMMES[initialGrade][0].code : null,
+  );
   const [options, setOptions] = useState<SelectionOptions | null>(null);
   const [choices, setChoices] = useState<Choices>({});
   // null until edited: the six IB group rows are then derived from the pre-filled subjects.
@@ -269,7 +283,11 @@ export function SelectionScreen() {
             <CardTitle>Student</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
-            <div className="flex gap-2" role="group" aria-label="Who to check">
+            <div
+              className={placement ? "hidden" : "flex gap-2"}
+              role="group"
+              aria-label="Who to check"
+            >
               <Button
                 variant={mode === "existing" ? "default" : "outline"}
                 onClick={() => {
@@ -429,21 +447,48 @@ export function SelectionScreen() {
             </CardContent>
           </Card>
         )}
+
+        {placement && (
+          <PlacementResults
+            key={JSON.stringify(request)}
+            title="Placements"
+            runLabel="Find placements"
+            chooseLabel="Choose this placement"
+            disabled={!request || !report || report.status === "fail"}
+            run={() => searchPlacement(request!)}
+            choose={async (sets) => {
+              const saved = await savePlacement(request!, sets);
+              return `Saved as new-student request ${saved.id} for the timetabler to approve.`;
+            }}
+          />
+        )}
+
+        {!placement && record && saved?.status === "approved" && (
+          <Alert>
+            <AlertTitle>Getting {record.id} into sets</AlertTitle>
+            <AlertDescription>
+              <Link className="underline" href={`/placement?student=${record.id}`}>
+                Find sets for these choices
+              </Link>{" "}
+              to create set moves for the timetabler.
+            </AlertDescription>
+          </Alert>
+        )}
       </div>
 
       <ReportPanel
         report={report}
         cycle={options?.cycle_lessons ?? 50}
         saved={saved}
-        canSave={mode === "existing" && !!request && !saved}
-        canApprove={!!canApprove && saved?.status === "submitted"}
+        canSave={!placement && mode === "existing" && !!request && !saved}
+        canApprove={!placement && !!canApprove && saved?.status === "submitted"}
         softRules={softRules}
         reasons={reasons}
         onReason={(rule, text) => setReasons((r) => ({ ...r, [rule]: text }))}
         onSave={save}
         onApprove={approve}
         notice={notice}
-        isNew={mode === "new"}
+        isNew={!placement && mode === "new"}
       />
     </div>
   );

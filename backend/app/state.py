@@ -143,6 +143,11 @@ class State:
         """Sets of the same course and grade, this one included."""
         return [p for p in self.sets_of_course(s.course) if p.grade == s.grade]
 
+    def balance_group(self, s: SchoolSet) -> list[SchoolSet]:
+        """Parallel sets that meet together (same block): the ones kept balanced. Sets of a
+        course in another block serve other students (e.g. 9GEO-4 in the science block)."""
+        return [p for p in self.parallel_sets(s) if p.block == s.block]
+
     def sets_of_course(self, course: str) -> list[SchoolSet]:
         return self._sets_by_course.get(course, [])
 
