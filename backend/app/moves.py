@@ -15,7 +15,7 @@ from app.rules.base import Report, Suggestion
 from app.rules.moves import Move, clashes, min_size, seat_available
 from app.selection_store import choices_from_enrolments
 from app.selections import SelectionRequest
-from app.state import Change, SchoolSet, State, UnknownRecord
+from app.state import Change, Lesson, SchoolSet, State, UnknownRecord
 
 DAYS = {"MON": "Mon", "TUE": "Tue", "WED": "Wed", "THU": "Thu", "FRI": "Fri"}
 
@@ -172,10 +172,13 @@ def student_timetable(state: State, sid: str) -> dict:
 
 def lessons_of(state: State, mine: set[str]) -> list[dict]:
     """The lessons of some sets, in timetable order: a timetable or a placement preview."""
+    return lesson_rows(state, [x for x in state.lessons if x.set_code in mine])
+
+
+def lesson_rows(state: State, chosen: list[Lesson]) -> list[dict]:
+    """Lessons as timetable grid rows, in timetable order."""
     lessons = []
-    for lesson in state.lessons:
-        if lesson.set_code not in mine:
-            continue
+    for lesson in chosen:
         week, day, period = _period(lesson.period)
         s = state.sets[lesson.set_code]
         lessons.append(

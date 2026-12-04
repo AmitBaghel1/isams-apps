@@ -1,17 +1,21 @@
-"""Day 10: check timetable changes (room change, lesson move, lesson swap, reassign).
+"""Timetable changes (room change, lesson move, lesson swap, reassign) and the viewer.
 
-`POST /requests/validate` saves nothing. The changes in one request are applied in order to
-one trial copy and checked together. Saving requests is day 11; approving them is day 12.
+Day 10: `POST /requests/validate` saves nothing. The changes in one request are applied in
+order to one trial copy and checked together. Day 11: the timetable viewer, and
+`POST /requests`, which re-checks and saves one change. Approving it is day 12.
 """
 
 from dataclasses import replace
 from typing import Annotated, Literal
 
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from app.auth import DemoUser
+from app.auth import DemoUser, OutOfScope
 from app.config import Config
+from app.db import connect
 from app.engine import run
+from app.moves import lesson_rows
 from app.rules.base import Report, Suggestion
 from app.rules.timetable import Edit, Trial
 from app.state import Change, Lesson, State, UnknownRecord
@@ -32,6 +36,7 @@ class RoomChange(LessonRef):
 class LessonMove(LessonRef):
     type: Literal["lesson_move"]
     to_period: str
+    room: str | None = None  # optional: move into a different room too (day 11)
 
 
 class LessonSwap(BaseModel):
@@ -87,12 +92,12 @@ def _edit(state: State, user: DemoUser, c) -> Edit:
         pairs += [(x, replace(x, period=a[0].period, room=a[0].room)) for x in b]
         return Edit(c.type, tuple(pairs))
     lessons = _lessons(state, user, c)
+    if isinstance(c, RoomChange | LessonMove) and c.room and c.room not in state.rooms:
+        raise UnknownRecord(f"Unknown room: {c.room}")
     if isinstance(c, RoomChange):
-        if c.room not in state.rooms:
-            raise UnknownRecord(f"Unknown room: {c.room}")
         new = {"room": c.room}
     elif isinstance(c, LessonMove):
-        new = {"period": _period(state, c.to_period)}
+        new = {"period": _period(state, c.to_period)} | ({"room": c.room} if c.room else {})
     else:
         if c.teacher not in state.teachers:
             raise UnknownRecord(f"Unknown teacher: {c.teacher}")
@@ -197,3 +202,86 @@ def validate(state: State, cfg: Config, user: DemoUser, request: ChangeRequest) 
         elif isinstance(c, LessonMove) and failed & {"STUDENTS_FREE", "TEACHER_FREE"}:
             report.suggestions = _period_suggestions(state, cfg, user, c)
     return report
+
+
+# ---------------------------------------------------------------- viewer and saving (day 11)
+
+STORED_TYPE = {"reassign": "teacher_reassign"}  # change_requests.type names it so
+
+
+def view(state: State, user: DemoUser, kind: str, key: str) -> dict:
+    """A teacher's, room's, set's or student's lessons, within the user's scope.
+
+    Teachers: their own timetable and the sets they teach. Coordinators: students and sets
+    in their grades, and any teacher or room. The timetabler: everything.
+    """
+    teacher = user.role == "teacher"
+    if kind == "teacher":
+        if key not in state.teachers:
+            raise UnknownRecord(f"Unknown teacher: {key}")
+        if teacher:
+            user.require_teacher(key)
+        chosen = [x for x in state.lessons if x.teacher == key]
+    elif kind == "room":
+        if key not in state.rooms:
+            raise UnknownRecord(f"Unknown room: {key}")
+        if teacher:
+            raise OutOfScope(f"{user.username} can't view room timetables")
+        chosen = [x for x in state.lessons if x.room == key]
+    elif kind == "set":
+        s = state.sets.get(key)
+        if s is None:
+            raise UnknownRecord(f"Unknown set: {key}")
+        chosen = [x for x in state.lessons if x.set_code == key]
+        if teacher:
+            if not any(x.teacher == user.teacher_code for x in chosen):
+                raise OutOfScope(f"{user.username} doesn't teach {key}")
+        else:
+            user.require_grade(s.grade)
+    elif kind == "student":
+        student = state.students.get(key)
+        if student is None:
+            raise UnknownRecord(f"Unknown student: {key}")
+        if teacher:
+            raise OutOfScope(f"{user.username} can't view student timetables")
+        user.require_grade(student.grade)
+        mine = set(state.sets_of_student(key))
+        chosen = [x for x in state.lessons if x.set_code in mine]
+    else:
+        raise UnknownRecord(f"Unknown timetable kind: {kind}")
+    return {"kind": kind, "id": key, "lessons": lesson_rows(state, chosen)}
+
+
+def options(state: State) -> dict:
+    """What the request form can pick: rooms, teachers (codes only) and teaching periods."""
+    return {
+        "rooms": [
+            {"code": r.code, "type": r.type, "capacity": r.capacity, "block": r.block}
+            for r in sorted(state.rooms.values(), key=lambda r: r.code)
+        ],
+        "teachers": sorted(state.teachers),
+        "periods": list(state.lesson_periods),
+    }
+
+
+def save(state: State, cfg: Config, user: DemoUser, request: ChangeRequest) -> dict:
+    """Re-check one change on the server and save it as a submitted request."""
+    if len(request.changes) != 1:
+        raise BadChange("A request holds one change; check several together in the queue")
+    report = validate(state, cfg, user, request)
+    kind = request.changes[0].type
+    with connect() as conn:
+        row = conn.execute(
+            "insert into change_requests (type, payload, requested_by, status,"
+            " validation_report, snapshot_version)"
+            " values (%s, %s, %s, 'submitted', %s, %s) returning id",
+            (
+                STORED_TYPE.get(kind, kind),
+                Jsonb(request.model_dump(exclude_none=True)),
+                user.username,
+                Jsonb(report.model_dump()),
+                report.snapshot_version,
+            ),
+        ).fetchone()
+    assert row
+    return {"id": row[0], "report": report}

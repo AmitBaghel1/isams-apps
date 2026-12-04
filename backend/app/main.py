@@ -42,7 +42,7 @@ from app.selection_store import (
 from app.selections import SelectionRequest
 from app.settings import settings
 from app.state import UnknownRecord, get_state
-from app.timetable import BadChange, ChangeRequest, validate
+from app.timetable import BadChange, ChangeRequest, options, save, validate, view
 
 # Fail fast: a bad curriculum file stops the API at startup with a ConfigError.
 CONFIG = load_config(settings.config_dir)
@@ -262,10 +262,21 @@ def sets(
     return list_sets(get_state(), CONFIG, grade, course, block)
 
 
-@app.get("/timetable/student/{student_id}")
-def timetable_student(student_id: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
-    """A student's lessons, derived from their enrolments, sets and lessons."""
-    return student_timetable(_student_in_scope(student_id, user), student_id)
+@app.get("/timetable/options")
+def timetable_options(_: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Rooms, teacher codes and teaching periods for the request form's pickers."""
+    return options(get_state())
+
+
+@app.get("/timetable/{kind}/{key}")
+def timetable(kind: str, key: str, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """A teacher's, room's, set's or student's lessons, scoped by role. A student's timetable
+    is derived from enrolments, sets and lessons, never stored."""
+    state = get_state()
+    found = view(state, user, kind, key)
+    if kind == "student":
+        found |= student_timetable(state, key)  # keeps the day 8 shape: student_id, sets
+    return found
 
 
 def _same(choices: dict) -> dict:
@@ -315,3 +326,9 @@ def requests_validate(
     """Check one or several timetable changes together on a trial copy. Saves nothing.
     Teachers may change only their own lessons; the timetabler any lesson."""
     return validate(get_state(), CONFIG, user, request)
+
+
+@app.post("/requests", status_code=201)
+def requests_save(request: ChangeRequest, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Re-check one timetable change and save it, with its report and snapshot version."""
+    return save(get_state(), CONFIG, user, request)

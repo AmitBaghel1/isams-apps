@@ -294,3 +294,37 @@ export function applyFindSets(
 ): Promise<{ requests: { id: string; from_set: string; to_set: string; report: Report }[] }> {
   return post(`/students/${encodeURIComponent(studentId)}/find-sets/apply`, { sets });
 }
+
+// ---------------------------------------------------------------- timetable changes (days 10-11)
+
+export type TimetableKind = "teacher" | "room" | "set" | "student";
+
+export type Timetable = { kind: TimetableKind; id: string; lessons: TimetableLesson[] };
+
+export type RoomOption = { code: string; type: string; capacity: number; block: string };
+
+export type TimetableOptions = { rooms: RoomOption[]; teachers: string[]; periods: string[] };
+
+export type LessonRef = { set: string; period: string };
+
+export type TimetableChange =
+  | ({ type: "room_change"; room: string } & LessonRef)
+  | ({ type: "lesson_move"; to_period: string; room?: string } & LessonRef)
+  | { type: "lesson_swap"; a: LessonRef; b: LessonRef }
+  | ({ type: "reassign"; teacher: string } & LessonRef);
+
+export function getTimetable(kind: TimetableKind, id: string): Promise<Timetable> {
+  return apiFetch(`/timetable/${kind}/${encodeURIComponent(id)}`);
+}
+
+export function getTimetableOptions(): Promise<TimetableOptions> {
+  return apiFetch("/timetable/options");
+}
+
+export function validateChange(change: TimetableChange): Promise<MoveReport> {
+  return post("/requests/validate", { changes: [change] });
+}
+
+export function submitChange(change: TimetableChange): Promise<{ id: string; report: MoveReport }> {
+  return post("/requests", { changes: [change] });
+}

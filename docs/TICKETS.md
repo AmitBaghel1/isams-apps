@@ -445,6 +445,14 @@ On screen:
 - As a teacher user, you run scenarios 1, 2 and 3 on screen.
 - A teacher can't view another teacher's timetable: the API returns `403`.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 5 Dec 2026:
+- **Viewer scope:** a teacher sees their own timetable and the sets they teach; other teachers, rooms and students return `403`. Coordinators see students and sets in their grades, and any teacher or room. The timetabler sees everything. `GET /timetable/student/{id}` keeps its Day 8 shape.
+- **Approved-but-unapplied outline** moves to Day 12, when approvals exist. The lessons being edited are highlighted now, and a move's target period is outlined.
+- **`lesson_move` takes an optional `room`,** so a "period in room" suggestion fills one change.
+- **Scenario 3 as a teacher:** `teacher01` swaps two of their own `9CHE-1` lessons (`B-MON-P2` with `A-WED-P3`). No seed change.
+- **`POST /requests`** holds exactly one change (400 otherwise). It re-checks on the server and saves even a failing request, so the approver sees it. A reassign is stored as `teacher_reassign`.
+- **`GET /timetable/options`** lists rooms, teacher codes and teaching periods for the form. Coordinators see a "not available" message on the form.
+
 ## Day 12: Approval workflow
 
 **Goal:** approve, override or reject safely, with a full audit trail.
