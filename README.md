@@ -46,6 +46,18 @@ docker compose run --rm api uv run --no-sync python -m seed.generate
 
 This builds the synthetic school from `config/*.yaml` with a fixed random seed. It's modelled on the real school at its real size: about 1,360 students, 200 staff, 120 rooms and a clash-free timetable. It takes about a minute. It replaces everything and resets the snapshot to v1. Run it again after every `npx supabase db reset`, since the database tests expect a seeded school.
 
+**The realistic school (dev machine only).** It's built from the real exports in `data/private/`: `class_lists.csv` from iSAMS and `teacher_timetables.xlsx` from TTS. It keeps the real set codes, lessons, rooms and staff initials. Students get synthetic IDs and names. The first command prints a load report; add `--load` to replace the school:
+
+```powershell
+docker compose run --rm api uv run --no-sync --with openpyxl python -m seed.import_real
+```
+
+```powershell
+docker compose run --rm api uv run --no-sync --with openpyxl python -m seed.import_real --load
+```
+
+The tests expect the synthetic school, so run `seed.generate` before the checks, and load the realistic school again afterwards.
+
 ### 3. Start the API
 
 ```powershell

@@ -1,31 +1,39 @@
-"""Day 4c, class-list half: reads the iSAMS class lists in data/private/ into a demo school.
+"""Day 4c: builds the realistic demo school from the real exports in data/private/.
 
-Run inside the API container:   uv run python -m seed.import_real
-It prints a load report only. Lessons and rooms come from the teacher timetable export, which
-hasn't arrived yet, so nothing is loaded into the database by this step.
+* class_lists.csv (iSAMS): students and their sets, each cell grade/set/group/teacher.
+* teacher_timetables.xlsx (TTS): every lesson's period, teacher and room.
+
+Run inside the API container (report only, then load):
+    uv run --with openpyxl python -m seed.import_real
+    uv run --with openpyxl python -m seed.import_real --load
 
 * Real set codes, courses and teacher initials are kept (owner decision, 5 Dec 2026).
 * Real student IDs never leave this module: each student gets a synthetic ID and name.
 * Residency, MTL status, home language are not in the export; they're derived from the
   languages a student takes, so they're synthetic but consistent with the enrolments.
-* Grade 7 isn't in the export; it mirrors Grade 8 (owner: "grade 7 has same structure as
-  grade 8"), with synthetic students and teachers left for the timetable export.
+* Grade 7 isn't in the class lists; its students mirror Grade 8's (owner: "grade 7 has same
+  structure as grade 8"), placed in the real G7 sets from the timetable.
+* Room types and capacities aren't exported: a room's type follows what's mostly taught in
+  it, and its capacity is the most students it holds at once (at least 28).
 """
 
 import csv
 import random
 import re
+import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.config import load_config
+from app.config import Config, load_config
 from app.settings import settings
-from seed.generate import SEED, Course, build_courses
+from seed.generate import DEPARTMENT, SEED, Course, School, build_courses, load_tables, tables
 from seed.names import FIRST_NAMES, SURNAMES
+from seed.timetabler import DAY_NAMES, period_id
 
 PRIVATE_DIR = settings.config_dir.parent / "data" / "private"
 CLASS_LIST = "class_lists.csv"
+TIMETABLE = "teacher_timetables.xlsx"
 
 G78 = {
     "Maths": "MAT", "Eng": "ENG", "Sci": "SCI", "PE": "PE", "Geo": "GEO", "Hist": "HIS",
@@ -48,13 +56,20 @@ IB = {
 }  # fmt: skip
 # Owner, 5 Dec 2026: "use your guesses"; each is listed in the report as guessed.
 GUESSED = {
-    "EngLC": "ENG", "PhysEd": "PE",  # IGCSE
+    "EngLC": "ENG", "EngLCS": "ENG", "PhysEd": "PE",  # IGCSE
     "Eng": "ENGB", "Spa": "SPAB", "Kor": "KORLL", "Hindi": "HINB", "Tamil": "TAMB",
     "JpnL": "JPNLIT", "ChiB1": "CHIB",  # IB: the code doesn't say B, Lang & Lit or ab initio
 }  # fmt: skip
-# Not in the curriculum: loaded as unexamined support courses once the timetable gives
-# their lesson counts.
+FC = {
+    "Maths": "MAT", "Bio": "SCI", "Chem": "SCI", "Phys": "SCI", "Eng": "ENG", "Global": "GP",
+    "Hist": "HIS", "Drama": "DRA", "Art": "ART", "DTech": "DT", "Music": "MUS", "FPW": "WRE",
+    "PE": "PE", "CompSci": "CS",
+}  # fmt: skip
+# Not in the curriculum: unexamined support courses; lesson counts come from the timetable.
 SUPPORT = {"CoSkill": "IG-COSKILL", "LCSStudy": "IG-LCSSTUDY"}
+# Sets whose course isn't in the curriculum keep their lessons and students on this
+# placeholder, so rooms, teachers and students stay busy when they really are.
+OTHER = "OTHER"
 LANG = {
     "Chi": "CHI", "Fre": "FRE", "Germ": "GER", "Jpn": "JPN", "Jap": "JPN", "Spa": "SPA",
     "Hindi": "HIN", "InMy": "INM", "Tamil": "TAM", "Kor": "KOR",
@@ -113,7 +128,7 @@ def private_file(path: Path) -> Path:
     return path
 
 
-def course_for(code: str, courses: dict[str, Course]) -> tuple[str | None, str, str]:
+def course_for(code: str, courses: dict[str, Course]) -> tuple[str, str, str]:
     """(course code, kind, token) for a set code. kind: ok | guessed | support | unmapped."""
     m = SET_CODE.match(code)
     assert m, code
@@ -123,10 +138,14 @@ def course_for(code: str, courses: dict[str, Course]) -> tuple[str | None, str, 
         return "REG", "ok", token
     if grade <= 10:
         prefix = "G78" if grade <= 8 else "IG"
+        if grade == 10 and rest.startswith("FC"):
+            prefix, rest = "FC", rest[2:]
         if lang := LANGUAGE_SET.match(rest):
             course, kind = f"{prefix}-{LANG.get(lang.group(2), '?')}-{lang.group(1)}", "ok"
         elif rest in SUPPORT and grade >= 9:
             return SUPPORT[rest], "support", token
+        elif prefix == "FC":
+            course, kind = f"FC-{FC.get(rest)}", "ok"
         elif form := BY_FORM.match(rest):
             course, kind = ("IG-PEC" if form.group(1) == "PE" else "IG-FPW"), "ok"
         else:
@@ -141,7 +160,7 @@ def course_for(code: str, courses: dict[str, Course]) -> tuple[str | None, str, 
         abbr = IB.get(subject) or GUESSED.get(subject)
         kind = "ok" if subject in IB else "guessed"
         course = f"IB-{abbr}-{'HL' if level == 'H' else 'SL'}"
-    return (course, kind, token) if course in courses else (None, "unmapped", token)
+    return (course, kind, token) if course in courses else (OTHER, "unmapped", token)
 
 
 def _profile(student_courses: list[Course]) -> tuple[str, str, str]:
@@ -173,11 +192,9 @@ def build_from_class_list(path: Path, courses: dict[str, Course]) -> RealSchool:
             if code not in teachers:
                 kinds[kind][token] += 1
             teachers[code][teacher] += 1
-            if course is None:
-                continue
             sets.setdefault(code, RealSet(code, course, int(code[:2]), group, None))
             codes.append(code)
-        enrolled.append(codes)
+        enrolled.append(list(dict.fromkeys(codes)))  # a few cells repeat a set
     for code, s in sets.items():
         s.teacher = teachers[code].most_common(1)[0][0]
 
@@ -238,11 +255,266 @@ def build_from_class_list(path: Path, courses: dict[str, Course]) -> RealSchool:
     return RealSchool(list(sets.values()), students, enrolments, report)
 
 
+# ---------------------------------------------------------------- timetable export
+
+ROOM_TYPE = {
+    "Science": "Science Lab",
+    "Design & Technology": "D&T",
+    "Art": "Art",
+    "Music": "Music",
+    "Drama": "Drama",
+    "Computer Science": "ICT",
+    "Physical Education": "Gym",
+}
+MIN_ROOM_CAPACITY = 28  # ASSUMPTION: the export has no capacities
+DAY = re.compile(r"D(\d+)$")
+ROOM_BLOCK = re.compile(r"B\d|SH|L|\d")
+
+
+@dataclass
+class Timetable:
+    lessons: list[tuple[str, str, str, str]]  # (teacher, period id, set, room)
+    joint: set[tuple[str, str]]  # sets taught together in one cell
+    skipped: Counter
+
+
+def read_timetable(rows: list[tuple]) -> Timetable:
+    """The TTS "Teacher Timetables" sheet: per teacher a header, then D1-D10 rows whose
+    TG and L1-L5 cells hold "set\nroom" pairs. Other columns are duties and are skipped."""
+    tt = Timetable([], set(), Counter())
+    teacher, columns = None, ()
+    for i, row in enumerate(rows):
+        first = str(row[0] or "").strip()
+        if first.startswith("Teacher Timetable:"):
+            teacher, columns = first.split(":", 1)[1].strip(), rows[i + 1]
+            continue
+        day = DAY.match(first)
+        if teacher is None or day is None:
+            continue
+        d = int(day.group(1))
+        week, name = "A" if d <= 5 else "B", DAY_NAMES[(d - 1) % 5]
+        for column, cell in zip(columns[1:], row[1:], strict=False):
+            if column == "TG":
+                period = f"{week}-{name.upper()}-TG"
+            elif column in ("L1", "L2", "L3", "L4", "L5"):
+                period = period_id(week, name, int(column[1]))
+            else:
+                continue
+            parts = [p.strip() for p in str(cell or "").split("\n") if p.strip()]
+            pairs = [
+                (a, b) for a, b in zip(parts[0::2], parts[1::2], strict=False) if SET_CODE.match(a)
+            ]
+            if not pairs:
+                if parts:
+                    tt.skipped["no set and room"] += 1
+                continue
+            if len(parts) % 2:
+                tt.skipped["odd line"] += 1
+            tt.lessons += [(teacher, period, code, room) for code, room in pairs]
+            codes = sorted({code for code, _ in pairs})
+            tt.joint |= {(a, b) for a in codes for b in codes if a < b}
+    return tt
+
+
+def _extra_course(code: str, name: str, programmes: list[str], lessons: int) -> Course:
+    return Course(code, name, programmes, max(lessons, 1), "STU", code, examined=False)
+
+
+def school_tables(class_list: Path, timetable_rows: list[tuple], cfg: Config):
+    """(tables, demo links, report) for the realistic school, ready for load_tables."""
+    courses = build_courses(cfg)
+    school = build_from_class_list(class_list, courses)
+    tt = read_timetable(timetable_rows)
+    report = dict(school.report)
+    sets = {s.code: s for s in school.sets}
+
+    lessons: dict[tuple[str, str], tuple[str, str]] = {}
+    for teacher, period, code, room in tt.lessons:
+        lessons.setdefault((code, period), (teacher, room))  # co-taught: first teacher kept
+    report["co_taught_lessons_merged"] = len(tt.lessons) - len(lessons)
+    report["cells_skipped"] = dict(tt.skipped)
+    taught = {code for code, _ in lessons}
+
+    # Grade 7: the timetable's real G7 sets replace the mirror of Grade 8.
+    for code in [c for c in sets if c.startswith("07") and c not in taught]:
+        del sets[code]
+    extra: Counter = Counter()
+    for code in sorted(taught - sets.keys()):
+        course, kind, token = course_for(code, courses)
+        twin = sets.get("08" + code[2:])
+        group = "07" + twin.group[2:] if code.startswith("07") and twin else code[:2]
+        sets[code] = RealSet(code, course, int(code[:2]), group, None)
+        if kind != "ok":
+            extra[f"{kind}: {token}"] += 1
+    report["timetable_only_sets"] = dict(extra)
+    enrolments = [(sid, c) for sid, c in school.enrolments if c in sets]
+    report["g7_enrolments_without_a_real_set"] = len(school.enrolments) - len(enrolments)
+
+    per_set: dict[str, Counter] = defaultdict(Counter)
+    rooms_of: dict[str, Counter] = defaultdict(Counter)
+    for (code, _), (teacher, room) in lessons.items():
+        per_set[code][teacher] += 1
+        rooms_of[code][room] += 1
+    for code, s in sets.items():
+        if per_set[code]:
+            s.teacher = per_set[code].most_common(1)[0][0]
+    # No lessons and no teacher in either export (some registration groups): nothing to show.
+    unstaffed = [code for code, s in sets.items() if not s.teacher]
+    for code in unstaffed:
+        del sets[code]
+    enrolments = [(sid, c) for sid, c in enrolments if c in sets]
+    report["sets_without_teacher_or_lessons"] = unstaffed
+
+    count = Counter(code for code, _ in lessons)
+    extras = {SUPPORT["CoSkill"]: "Core Skills", SUPPORT["LCSStudy"]: "Learning Support Study"}
+    for code, name in extras.items():
+        n = max((count[s.code] for s in sets.values() if s.course_code == code), default=1)
+        courses[code] = _extra_course(code, name, ["IGCSE_A", "IGCSE_B"], n)
+    courses[OTHER] = _extra_course(
+        OTHER, "Not in the curriculum", list(cfg.curriculum.programmes), 1
+    )
+
+    size = Counter(c for _, c in enrolments)
+    in_room: Counter = Counter()
+    for (code, period), (_, room) in lessons.items():
+        in_room[(room, period)] += size[code]
+    capacity = defaultdict(lambda: MIN_ROOM_CAPACITY)
+    category: dict[str, Counter] = defaultdict(Counter)
+    for (code, period), (_, room) in lessons.items():
+        capacity[room] = max(capacity[room], in_room[(room, period)])
+        category[room][courses[sets[code].course_code].category] += 1
+    room_rows = []
+    for room in sorted(category):
+        main = category[room].most_common(1)[0][0]
+        block = ROOM_BLOCK.match(room)
+        room_rows.append(
+            (
+                room,
+                block.group(0) if block else room,
+                capacity[room],
+                ROOM_TYPE.get(main, "General"),
+            )
+        )
+
+    taught_by: dict[str, Counter] = defaultdict(Counter)
+    can_teach: dict[str, set[str]] = defaultdict(set)
+    for (code, _), (teacher, _) in lessons.items():
+        course = courses[sets[code].course_code]
+        can_teach[teacher].add(course.code)
+        if course.code not in ("REG", "IB-TOK", OTHER) and course.subject != "STU":
+            taught_by[teacher][DEPARTMENT[course.subject]] += 1
+    for s in sets.values():
+        can_teach[s.teacher or ""].add(s.course_code)
+    can_teach.pop("", None)
+    department = {
+        t: (taught_by[t].most_common(1)[0][0] if taught_by[t] else "Pastoral") for t in can_teach
+    }
+    load = Counter(t for t, _ in lessons.values())
+
+    picked: dict[str, str] = {}
+    for t in sorted(load, key=lambda t: (-load[t], t)):
+        if department[t] not in picked.values() and len(picked) < 5:
+            picked[t] = department[t]
+    links = {f"teacher{n:02d}": (t, f"{t} ({d})") for n, (t, d) in enumerate(picked.items(), 1)}
+
+    rows = tables(School(cfg, courses, [], [], [], [], [], {}, {}))
+    fee = cfg.languages.home_language_programme.fee_applies
+    rows |= {
+        "rooms": (["code", "block", "capacity", "type"], room_rows),
+        "teachers": (
+            rows["teachers"][0],
+            [
+                (t, t, department[t], sorted(can_teach[t]), None, None, [], False)
+                for t in sorted(can_teach)
+            ],
+        ),
+        "blocks": (rows["blocks"][0], []),
+        "sets": (
+            rows["sets"][0],
+            [
+                (
+                    s.code,
+                    s.course_code,
+                    s.grade,
+                    None,
+                    s.teacher,
+                    rooms_of[s.code].most_common(1)[0][0] if rooms_of[s.code] else None,
+                    cap := max(size[s.code], MIN_ROOM_CAPACITY),
+                    min(8, cap),
+                )
+                for s in sets.values()
+            ],
+        ),
+        "joint_sets": (
+            rows["joint_sets"][0],
+            [
+                (a, b, "Taught together in the timetable")
+                for a, b in sorted(tt.joint)
+                if a in sets and b in sets
+            ],
+        ),
+        "lessons": (
+            rows["lessons"][0],
+            [
+                (code, period, t, room)
+                for (code, period), (t, room) in lessons.items()
+                if code in sets
+            ],
+        ),
+        "students": (
+            rows["students"][0],
+            [
+                (
+                    s.id,
+                    s.name,
+                    s.grade,
+                    s.programme,
+                    s.pathway,
+                    s.residency,
+                    s.mtl_status,
+                    s.home_language,
+                    s.tutor_group,
+                    s.band,
+                )
+                for s in school.students
+            ],
+        ),
+        "enrolments": (
+            rows["enrolments"][0],
+            [
+                (sid, c, courses[sets[c].course_code].home_language and fee, "seed")
+                for sid, c in enrolments
+            ],
+        ),
+    }
+    report |= {
+        "sets": dict(sorted(Counter(s.grade for s in sets.values()).items())),
+        "enrolments": len(enrolments),
+        "lessons": len(rows["lessons"][1]),
+        "teachers": len(rows["teachers"][1]),
+        "rooms": len(room_rows),
+        "joint_pairs": len(rows["joint_sets"][1]),
+    }
+    return rows, links, report
+
+
+def read_xlsx(path: Path) -> list[tuple]:
+    import openpyxl  # ty: ignore[import-not-found]  # run with: uv run --with openpyxl
+
+    sheet = openpyxl.load_workbook(path, read_only=True, data_only=True).worksheets[0]
+    return list(sheet.iter_rows(values_only=True))
+
+
 def main() -> None:
-    courses = build_courses(load_config(settings.config_dir))
-    school = build_from_class_list(private_file(PRIVATE_DIR / CLASS_LIST), courses)
-    for key, value in school.report.items():
+    """Prints the load report; with --load, replaces the school in DATABASE_URL."""
+    cfg = load_config(settings.config_dir)
+    rows = read_xlsx(private_file(PRIVATE_DIR / TIMETABLE))
+    tables_, links, report = school_tables(private_file(PRIVATE_DIR / CLASS_LIST), rows, cfg)
+    for key, value in report.items():
         print(f"{key}: {value}")
+    if "--load" in sys.argv:
+        load_tables(tables_, links)
+        print("Loaded. Snapshot reset to v1.")
 
 
 if __name__ == "__main__":

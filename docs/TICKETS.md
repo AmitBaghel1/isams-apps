@@ -223,14 +223,27 @@ How the built school differs from the plan:
 - **Nothing in git:** `git status` shows nothing from `data/private/`.
 - **Synthetic tests still pass:** CI keeps running on the synthetic seed.
 
-**Status:** class-list half built (5 Dec 2026), lessons waiting on the teacher timetable export. Decisions made on 5 Dec 2026:
-- **The demo school mirrors the real one:** real set codes, courses and teacher initials; students get synthetic IDs and names. Residency, MTL status and home language are synthetic, derived from the languages each student takes. Pathway is B for students in Co-ordinated Sciences sets, otherwise A.
-- **Grade 7 mirrors Grade 8:** the same sets (07 for 08) and enrolment patterns, with synthetic students.
+**Status:** built and loaded into local and cloud Supabase (5 Dec 2026), awaiting your review. Decisions made on 5 Dec 2026:
+- **The demo school mirrors the real one:** real set codes, courses, lessons, rooms and teacher initials. Students get synthetic IDs and names. Residency, MTL status and home language are synthetic, derived from the languages each student takes. Pathway is B for students in Co-ordinated Sciences sets, otherwise A.
+- **Grade 7:** its students mirror Grade 8's enrolment patterns and are placed in the real Grade 7 sets from the timetable.
 - **Codes whose course isn't obvious use the suggested mapping,** each listed as guessed in the report.
-- **Cloud too:** once lessons load, the school goes to local and cloud Supabase (AGENTS.md data rule updated).
-- **Done so far:** `backend/seed/import_real.py` reads `class_lists.csv` and prints a load report; nothing is written to a database yet. On the real file it maps 827 sets (G7–12) and 23,008 enrolments, with 148 teachers.
-- **Still unmapped (needs your decision, protected config):** 20 IB English Language & Literature SL sets (`11SEnLL`, `12SEnLL`); the curriculum only has it at HL. And 1 Japanese ab initio set (`12SJpnAb`), which isn't in the curriculum.
-- **Next:** lessons, rooms and the room list from the teacher timetable export, then the database load (local and cloud).
+- **Cloud too:** the realistic school may also go to the cloud Supabase project (AGENTS.md data rule updated).
+- **How it works:** `backend/seed/import_real.py` reads `class_lists.csv` (iSAMS) and `teacher_timetables.xlsx` (TTS, the 19 Nov 2027 export). Only the TG and L1–L5 cells become lessons; duties are skipped. Sets that share a cell are recorded as joint sets.
+- **Assumptions (the exports don't have these):**
+  - A room's type follows what's mostly taught in it.
+  - A room's capacity is the most students it holds at once, and at least 28.
+  - Teachers get the default load limits, and their department is the one they teach most.
+- **The load:** 1,409 students (235 Grade 7), 877 sets, 4,674 lessons, 14,478 enrolments, 150 teachers, 97 rooms and 24 joint pairs. The class list repeats a set once per timetable block, so repeated cells count once.
+- **Still unmapped (needs your decision; the curriculum config is protected):** these sets stay on a placeholder course, "Not in the curriculum", so their rooms, teachers and students stay busy:
+  - 20 IB English Language & Literature SL sets (the curriculum only has HL);
+  - Japanese ab initio;
+  - IB German SL;
+  - Grade 7 German L1, and Indonesian L1 and Vietnamese L1 (G7/G10);
+  - the Foundation Course EAL set.
+- **Dropped:**
+  - 4 Grade 9 registration groups with no teacher and no lessons in either export;
+  - 307 mirrored Grade 7 enrolments whose set has no real Grade 7 equivalent.
+- **The tests use the synthetic school,** so run `seed.generate` before the checks. The Day 14 scenarios are written against the synthetic school, so they need real sets before they can run on this one.
 
 ## Day 5: Engine core
 

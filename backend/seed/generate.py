@@ -1411,26 +1411,34 @@ CLEAR_ORDER = [
 
 
 def load(school: School) -> None:
-    """Replace the whole demo school in one transaction; on any error nothing changes."""
     names = {t.code: t for t in school.teachers}
+    links = {
+        user: (code, f"{names[code].name} ({names[code].department})")
+        for user, code in school.demo_links.items()
+    }
+    load_tables(tables(school), links)
+
+
+def load_tables(rows: dict[str, tuple[list[str], list[tuple]]], links: dict) -> None:
+    """Replace the whole demo school in one transaction; on any error nothing changes.
+    links: demo username -> (teacher code, display name)."""
     with connect() as conn:
         conn.execute("set local statement_timeout = 0")
         for table in CLEAR_ORDER:
             conn.execute(sql.SQL("delete from {}").format(sql.Identifier(table)))
         conn.execute("alter sequence change_request_seq restart")
         with conn.cursor() as cur:
-            for table, (columns, rows) in tables(school).items():
+            for table, (columns, values) in rows.items():
                 insert = sql.SQL("insert into {} ({}) values ({})").format(
                     sql.Identifier(table),
                     sql.SQL(", ").join(map(sql.Identifier, columns)),
                     sql.SQL(", ").join(sql.Placeholder() * len(columns)),
                 )
-                cur.executemany(insert, rows)
-        for username, code in school.demo_links.items():
-            t = names[code]
+                cur.executemany(insert, values)
+        for username, (code, display) in links.items():
             conn.execute(
                 "update demo_users set teacher_code = %s, display_name = %s where username = %s",
-                (code, f"{t.name} ({t.department})", username),
+                (code, display, username),
             )
         conn.execute("set constraints all immediate")  # check the deferred teacher FK now
         conn.execute("alter table demo_users validate constraint demo_users_teacher_linked")

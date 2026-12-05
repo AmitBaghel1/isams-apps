@@ -8,9 +8,16 @@ import pytest
 from app.config import load_config
 from app.settings import settings
 from seed.generate import build_courses
-from seed.import_real import NotPrivate, build_from_class_list, private_file
+from seed.import_real import (
+    NotPrivate,
+    build_from_class_list,
+    private_file,
+    read_timetable,
+    school_tables,
+)
 
-COURSES = build_courses(load_config(settings.config_dir))
+CONFIG = load_config(settings.config_dir)
+COURSES = build_courses(CONFIG)
 
 # Made-up IDs and initials: cells are grade/set/group/teacher, as in the iSAMS export.
 ROWS = [
@@ -91,3 +98,67 @@ def test_report_lists_guesses_unmapped_support_and_shared_sets(tmp_path):
 def test_only_reads_files_in_data_private(tmp_path):
     with pytest.raises(NotPrivate):
         private_file(tmp_path / "class_lists.csv")
+
+
+HEAD = ("", "BS", "BES", "TG", "L1", "BRE", "L2", "L3", "LU1", "LU2", "L4", "L5", "AFS", "AS")
+
+
+def day(name: str, **cells: str) -> tuple:
+    return (name, *(cells.get(c, "") for c in HEAD[1:]))
+
+
+# A made-up TTS sheet: a teacher header, the column row, then D1-D10 rows of "set\nroom".
+TIMETABLE = [
+    ("Teacher Timetable: AAA ",),
+    HEAD,
+    day("D1", TG="08RegXY1\n1C1", L1="08MathsP\n3D1", L2="07MathsP\n3D1", BRE="Can1"),
+    ("Teacher Timetable: EEE",),
+    HEAD,
+    day("D1", L1="09CoBioS\nL5"),
+    day("D2", L3="11HHistP\n1C2\n11SHistQ\n1C2"),
+    ("Teacher Timetable: III",),
+    HEAD,
+    day("D6", L1="11HHistP\n1C2"),
+]
+
+
+def realistic(tmp_path: Path):
+    build(tmp_path)  # writes the class list
+    rows, links, report = school_tables(tmp_path / "class_lists.csv", TIMETABLE, CONFIG)
+    return {name: rows_ for name, (_, rows_) in rows.items()}, links, report
+
+
+def test_timetable_cells_become_lessons_and_duties_are_skipped():
+    tt = read_timetable(TIMETABLE)
+    assert ("AAA", "A-MON-TG", "08RegXY1", "1C1") in tt.lessons
+    assert ("AAA", "A-MON-P1", "08MathsP", "3D1") in tt.lessons
+    assert ("III", "B-MON-P1", "11HHistP", "1C2") in tt.lessons
+    assert tt.joint == {("11HHistP", "11SHistQ")}
+    assert not +tt.skipped  # the canteen duty sits in a break column
+    assert len(tt.lessons) == 7
+
+
+def test_realistic_school_uses_real_lessons_rooms_and_teachers(tmp_path):
+    t, links, report = realistic(tmp_path)
+    assert ("08MathsP", "A-MON-P1", "AAA", "3D1") in t["lessons"]
+    assert {s[0] for s in t["sets"] if s[2] == 7} == {"07MathsP"}  # the real G7 set only
+    rooms = {r[0]: r for r in t["rooms"]}
+    assert rooms["L5"][3] == "Science Lab"  # mostly science taught there
+    assert rooms["3D1"][3] == "General"
+    assert ("11HHistP", "11SHistQ", "Taught together in the timetable") in t["joint_sets"]
+    teachers = {r[0]: r for r in t["teachers"]}
+    assert teachers["AAA"][2] == "Mathematics"
+    assert "BBB" in teachers  # 08L2ChiP: no lessons yet, still has its class-list teacher
+    sets = {s[0]: s for s in t["sets"]}
+    assert sets["11SHistQ"][1] == "IB-HIS-SL"  # in the timetable only
+    assert sets["08MathsP"][5] == "3D1"  # default room
+    assert links["teacher01"][0] in teachers
+
+
+def test_realistic_school_keeps_students_synthetic(tmp_path):
+    t, _, report = realistic(tmp_path)
+    ids = {s[0] for s in t["students"]} | {e[0] for e in t["enrolments"]}
+    assert not ids & {r[0] for r in ROWS}
+    g7 = {s[0] for s in t["students"] if s[2] == 7}
+    assert {e[1] for e in t["enrolments"] if e[0] in g7} == {"07MathsP"}
+    assert report["g7_enrolments_without_a_real_set"] == 3  # 07L2ChiP, 07RegXY1, 07FLSpaQ
