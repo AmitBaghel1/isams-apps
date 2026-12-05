@@ -35,6 +35,11 @@ The project owner is the sole developer and decision-maker. "Approval" below mea
   * Committing directly to `main` is fine. Branches are optional, and there are no pull requests.
   * Push to `origin`; CI runs on every push.
   * Don't create extra branches or Git workflow complexity.
+* **Regression rule** (decision of 5 Dec 2026):
+  * Every bug fix starts with a failing test that reproduces the bug.
+  * Every ticket adds tests that check its outcome (what changed, and where), not only a status.
+  * Never weaken, skip or delete an existing test to make a change pass without the owner's approval. If a test's input must change, say so and keep what it covers.
+  * The whole test suite passes before every commit, not only the tests for the current ticket.
 * Keep changes focused. Don't refactor, reformat or rename outside the task, and don't build future tickets' features early.
 * No AI co-author or "generated with" lines in commits.
 

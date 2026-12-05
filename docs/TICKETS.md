@@ -490,6 +490,47 @@ On screen:
 - **Scenario 9 data:** `9CHE-1` and `8SCI-1` both at `B-MON-P2` into `L18`. No seed change.
 - **Found while testing, fixed:** a swap trades period and room, so swapping two lessons of the *same* set changes nothing, and Day 11's scenario 3 demo passed only because of this. Any change that leaves the timetable as it is (that swap, a room change to the same room, a move to the same period) is now refused with `400`. The seed links `teacher03` to scenario 3's teacher (T101, who teaches `7GEO-2` and `7HIS-2`), so a teacher user runs scenario 3.
 
+## Day 12b: Testing hardening
+
+**Goal:** later adjustments can't quietly break earlier days' work. Every screen and every rule is checked automatically on every push.
+
+**Why now:** before the LLM work (Day 13) and the Timetabling Solutions review start changing things. The same-set swap bug passed its test because the test checked a status, not the outcome.
+
+**Scope:**
+- **Regression rule:** in AGENTS.md (done on 5 Dec 2026). Bug fixes start with a failing test, tests check outcomes, and existing tests are never weakened without approval.
+- **All 9 scenarios in one place:** `test_scenarios.py` covers scenarios 1–9. Each checks the exact result in BEHAVIOUR.md §7, and the outcome too where something is applied: which lessons, rooms and enrolments changed. Today they're spread over five files, and Day 14 expects them in this one.
+- **Browser tests (Playwright):**
+  - The 9 scenarios are clicked through on the real screens: change request, approval queue, subject selection, student moves and placement.
+  - Also covered: the role switcher, and a teacher getting `403` for another teacher's timetable.
+  - They run in CI against a seeded database, with a new CI job running the API and the built frontend.
+- **Stress tests (Hypothesis):** thousands of random timetable changes and set moves are checked against rules that must always hold:
+  - An approved change never double-books a room, teacher or student.
+  - Every set keeps its lesson count.
+  - A refused or failed approval leaves the database unchanged.
+  - A change that passes is applied exactly as checked.
+  - Checking requests together never gives a better result than checking them one by one.
+  - A change that leaves the timetable as it is is always refused.
+- **Coverage floor (pytest-cov):** CI prints which lines no test runs, and fails if coverage drops below the level measured at the end of this ticket.
+- **API contract tests:** the shape of every response a screen reads (timetable, queue, reports, seat board) is pinned in a test, so changing one endpoint can't silently break a screen.
+- **Flaky connections:** a test run once dropped its database connection ("Network is unreachable" on IPv6 via `host.docker.internal`). The local test setup will be made to use IPv4.
+
+**Decisions needed before building:**
+1. **New dev dependencies:**
+   - backend: `pytest-cov` and `hypothesis`, via `uv add --dev`;
+   - frontend: `@playwright/test`, via `npm install`, with Chromium only.
+
+   They're test-only and never ship.
+2. **CI time:** the browser job adds about 4–6 minutes to each push. The other jobs stay as they are.
+3. **Coverage floor:** set at the measured level, rounded down to the nearest 5%, rather than a fixed target like 90%.
+4. **Local pre-push check:** recommended off. CI already catches failures, and a slow local check tends to get skipped.
+
+**Acceptance:**
+- `test_scenarios.py` covers scenarios 1–9, and each test checks the outcome, not only the status.
+- The Playwright suite runs scenarios 1–9 on screen in CI and passes.
+- The Hypothesis tests run in CI with a fixed example budget, so runs are repeatable.
+- CI fails when coverage drops below the floor. This is shown once by deleting a test on a scratch branch, then discarded.
+- The full suite passes 3 times in a row locally, with no flaky failures.
+
 ## Day 13: LLM
 
 **Goal:** plain-English requests and plain-English explanations, with code still deciding everything.
