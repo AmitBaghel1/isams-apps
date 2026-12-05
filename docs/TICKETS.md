@@ -589,6 +589,11 @@ On screen:
 - **`/health`:** gains `llm` (true when a key is set), so the screens can hide the controls. The health and contract tests were updated for the new field; they still check everything they did.
 - **Prompt size:** about 1,500 tokens for a teacher. For the timetabler it's about 59,000, because the approved context lists every lesson the user may touch. That's acceptable for the demo; narrowing it would change what the model receives, so it would need approval.
 - **Tests:** `tests/test_llm.py` (11), with a fake provider. The evals are in `tests/llm_evals/run.py`.
+- **Parked (owner, 5 Dec 2026), acceptance not met:**
+  - **Model:** `gemini-3.8-flash`, the newest Flash the key lists.
+  - **Live evals:** 12 of 20. Of the 8 failures, 7 were the free-tier key's limits (20 requests a day, "model busy" errors) and 1 was a real miss (a room left out).
+  - **Ollama, tried as a free local option:** too slow and inaccurate on this laptop. qwen3.5:4b took 24–30 s and asked needless questions; qwen3:8b took 22–160 s and gave a wrong reply shape; thinking mode ran past 10 minutes.
+  - **Next:** choose a provider (free hosted for the demo only, or paid Claude Haiku), then rerun the evals. The app works fully without an LLM.
 
 ## Day 14: Demo polish
 

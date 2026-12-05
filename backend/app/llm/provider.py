@@ -4,7 +4,7 @@ from typing import Protocol
 
 from app.settings import settings
 
-GEMINI_MODEL = "gemini-3.5-flash"  # newest stable Flash; confirmed against models.list
+GEMINI_MODEL = "gemini-3.8-flash"  # newest stable Flash in models.list on 5 Dec 2026
 
 
 class LLMUnavailable(Exception):
