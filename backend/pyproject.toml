@@ -14,7 +14,9 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
+    "hypothesis>=6.170.28",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "ty>=0.0.112",
     "types-pyyaml>=6.0.12.20261122",

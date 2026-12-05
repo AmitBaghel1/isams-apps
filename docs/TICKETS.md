@@ -531,6 +531,18 @@ On screen:
 - CI fails when coverage drops below the floor. This is shown once by deleting a test on a scratch branch, then discarded.
 - The full suite passes 3 times in a row locally, with no flaky failures.
 
+**Status (5 Dec 2026): built, awaiting review.** All 4 decisions approved by the owner as proposed.
+- **Scenarios:** `test_scenarios.py` covers 1–9 through the API. Where something is applied (1, 3, 8, 9) the test approves it and checks exactly which lessons, rooms or enrolments changed, and that nothing else did.
+- **Browser tests:** `frontend/e2e/scenarios.spec.ts`, 12 tests: scenarios 1–9, the role switcher, a teacher refused another teacher's timetable, and a coordinator's queue. They check what the screen shows (rule codes, suggestions, the batch-conflict message) and approve nothing, so the seeded timetable is left as it was. A new `e2e` CI job seeds the database, starts the API and the built app, and runs them.
+- **Stress tests:** `tests/test_stress.py`, 300 generated changes per property, fixed with `derandomize=True`. Covered: no double booking after a passing change or a run of them, lesson counts kept, no-op changes refused, and an approval applies exactly what was checked or nothing (12 examples through the database). Set moves aren't stress-tested yet; scenario 8 and the Day 9 tests cover them.
+- **Corrected invariant:** "checking together is never better than one by one" is false. The two halves of a swap can each fail alone and pass together. It's replaced by "passing changes applied one after another stay clash-free", which is what approval in turn relies on.
+- **Coverage:** measured at 97%; the floor is 95% (`backend/.coveragerc`), and CI prints the missed lines. The floor was shown failing locally rather than on a scratch branch: running one test file reaches 39% and the run exits 1.
+- **Three clean runs:** 184 passed each time (about 3.5 minutes per run), with no connection drops.
+- **Contract tests:** `tests/test_contracts.py` pins the fields of every response a screen reads.
+- **Flaky connection:** not fixed. Forcing IPv4 in `compose.yaml` didn't hold, because Docker's `host-gateway` also resolves to IPv6, so the change was reverted. It didn't recur in the runs below; if it does, the next step is pointing `DATABASE_URL` at the Supabase container on the Docker network.
+- **Audit fix:** any demo user could read the change list and its CSV, which hold every grade's student moves. Both endpoints are now timetabler-only, test first (`test_only_the_timetabler_reads_the_change_list`). The approval queue no longer asks for the list for coordinators, with a browser test for that.
+- **Run time:** the backend suite now takes about 5 minutes locally, most of it the stress tests.
+
 ## Day 13: LLM
 
 **Goal:** plain-English requests and plain-English explanations, with code still deciding everything.

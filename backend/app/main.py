@@ -405,9 +405,16 @@ def request_reject(
     return approval.reject(user, request_id, body.reason)
 
 
+def _timetabler_only(user: DemoUser) -> None:
+    # The change list holds every grade's student moves.
+    if user.role != "timetabler":
+        raise OutOfScope(f"{user.username} can't read the change list")
+
+
 @app.get("/changes")
-def changes(_: Annotated[DemoUser, Depends(current_user)], pending: bool = False) -> list[dict]:
+def changes(user: Annotated[DemoUser, Depends(current_user)], pending: bool = False) -> list[dict]:
     """The change list for iSAMS, in the order to apply it."""
+    _timetabler_only(user)
     return approval.change_list(pending)
 
 
@@ -417,8 +424,9 @@ def change_applied(change_id: int, user: Annotated[DemoUser, Depends(current_use
 
 
 @app.get("/export/changes.csv")
-def export_changes(_: Annotated[DemoUser, Depends(current_user)]) -> Response:
+def export_changes(user: Annotated[DemoUser, Depends(current_user)]) -> Response:
     """The pending change list as CSV (a stub format)."""
+    _timetabler_only(user)
     import csv
     import io
 

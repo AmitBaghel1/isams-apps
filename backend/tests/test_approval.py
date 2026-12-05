@@ -18,35 +18,11 @@ from app.state import get_state
 
 client = TestClient(app)
 CFG = load_config(settings.config_dir)
-LESSON_COLS = "set_code, period_id, teacher_code, room_code"
 
 SCENARIO_9 = (
     {"type": "room_change", "set": "9CHE-1", "period": "B-MON-P2", "room": "L18"},
     {"type": "room_change", "set": "8SCI-1", "period": "B-MON-P2", "room": "L18"},
 )
-
-
-@pytest.fixture
-def restore(db_status):
-    with connect() as conn:
-        lessons = conn.execute(f"select {LESSON_COLS} from lessons").fetchall()
-        enrolments = conn.execute("select * from enrolments").fetchall()
-        known = [r[0] for r in conn.execute("select id from change_requests").fetchall()]
-        audit = conn.execute("select coalesce(max(id), 0) from audit_log").fetchone()
-    yield
-    with connect() as conn:
-        conn.execute("set local statement_timeout = 30000")
-        conn.execute("delete from change_requests where not (id = any(%s))", (known,))
-        conn.execute("delete from audit_log where id > %s", audit)
-        conn.execute("delete from lessons")
-        with conn.cursor().copy(f"copy lessons ({LESSON_COLS}) from stdin") as cp:
-            for row in lessons:
-                cp.write_row(row)
-        conn.execute("delete from enrolments")
-        with conn.cursor().copy("copy enrolments from stdin") as cp:
-            for row in enrolments:
-                cp.write_row(row)
-        conn.execute("update snapshot set version = 1")
 
 
 def call(method, path, user="timetabler", **kw):
@@ -245,3 +221,12 @@ def test_reject_needs_a_reason(restore):
     )
     done = call("POST", f"/requests/{rid}/reject", json={"reason": "Lab closed"})
     assert done.status_code == 200 and status_of(rid) == "rejected"
+
+
+def test_only_the_timetabler_reads_the_change_list(db_status):
+    """Audit fix (5 Dec 2026): the change list holds every grade's student moves."""
+    for user in ("teacher01", "igcsecoord", "ibcoord"):
+        assert call("GET", "/changes", user).status_code == 403, user
+        assert call("GET", "/export/changes.csv", user).status_code == 403, user
+    assert call("GET", "/changes").status_code == 200
+    assert call("GET", "/export/changes.csv").status_code == 200

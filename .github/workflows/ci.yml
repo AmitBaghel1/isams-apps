@@ -38,8 +38,8 @@ jobs:
       - name: Seed the demo school
         run: uv run python -m seed.generate
 
-      - name: Test
-        run: uv run pytest -q
+      - name: Test (fails below the coverage floor in .coveragerc)
+        run: uv run pytest -q --cov --cov-report=term
 
   frontend:
     runs-on: ubuntu-latest
@@ -63,3 +63,55 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  e2e:
+    # Day 12b: the demo scenarios clicked through in a real browser against the seeded school.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0
+
+      - name: Start database and apply migrations
+        run: supabase db start
+
+      - name: Seed the demo school and start the API
+        working-directory: backend
+        run: |
+          uv sync --frozen
+          uv run python -m seed.generate
+          nohup uv run uvicorn app.main:app --port 8000 > api.log 2>&1 &
+          timeout 60 sh -c 'until curl -sf localhost:8000/health; do sleep 1; done'
+
+      - name: Build the frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        working-directory: frontend
+        run: npx playwright test
+
+      - name: Keep the report and API log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+            backend/api.log

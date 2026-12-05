@@ -91,6 +91,7 @@ export function TimetableGrid({
                                 style,
                                 "hover:ring-2 hover:ring-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                               )}
+                              aria-label={`${l.course_name} ${l.set}, ${l.period_id}, room ${l.room}, ${l.teacher}`}
                               aria-pressed={selected.includes(lessonKey(l))}
                               onClick={() => onSelect(l)}
                             >

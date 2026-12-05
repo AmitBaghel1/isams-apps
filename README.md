@@ -67,8 +67,10 @@ The app runs at http://localhost:3000. The header badge reads **API ok · DB ok 
 These are the same checks CI runs on every push. Backend checks run in the API container:
 
 ```powershell
-docker compose run --rm api uv run --no-sync python -m pytest -q
+docker compose run --rm api uv run --no-sync python -m pytest -q --cov
 ```
+
+This takes about 5 minutes, most of it the Hypothesis stress tests (`tests/test_stress.py`). `--cov` fails the run if coverage drops below the floor in `backend/.coveragerc`.
 
 ```powershell
 docker compose run --rm api sh -c "uv run --no-sync ruff check && uv run --no-sync ruff format --check && uv run --no-sync ty check"
@@ -79,6 +81,14 @@ Frontend checks:
 ```powershell
 cd frontend; npm run lint; npm run build
 ```
+
+Browser tests (Playwright) click through the demo scenarios. They need the API running and a freshly seeded school, and they leave a submitted request behind, so reseed afterwards. Install Chromium once with `npx playwright install chromium`, then, with the web app running on port 3000:
+
+```powershell
+cd frontend; npx playwright test
+```
+
+Set `$env:E2E_BASE_URL` to test a dev server on another port.
 
 ## Adding dependencies
 

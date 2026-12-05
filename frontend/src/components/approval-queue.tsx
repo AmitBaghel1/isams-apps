@@ -85,18 +85,18 @@ export function ApprovalQueue() {
   const refresh = useCallback(async () => {
     const [queue, list] = await Promise.all([
       getQueue({ type: type === "all" ? "" : type, status: status === "all" ? "" : status }),
-      getChanges(),
+      timetabler ? getChanges() : Promise.resolve([]), // the change list is timetabler-only
     ]);
     setItems(queue);
     setChanges(list);
-  }, [type, status]);
+  }, [type, status, timetabler]);
 
   useEffect(() => {
     if (!username) return;
     let live = true;
     Promise.all([
       getQueue({ type: type === "all" ? "" : type, status: status === "all" ? "" : status }),
-      getChanges(),
+      timetabler ? getChanges() : Promise.resolve([]), // the change list is timetabler-only
     ])
       .then(([queue, list]) => {
         if (!live) return;
@@ -107,7 +107,7 @@ export function ApprovalQueue() {
     return () => {
       live = false;
     };
-  }, [type, status, username]);
+  }, [type, status, username, timetabler]);
 
   if (me?.role === "teacher") {
     return (

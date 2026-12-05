@@ -1,0 +1,9 @@
+# Day 12b: CI fails when coverage drops below the floor. Measured 97% on 5 Dec 2026;
+# the floor is that, rounded down to the nearest 5% (owner's decision).
+[run]
+source = app
+
+[report]
+fail_under = 95
+show_missing = true
+skip_covered = true
