@@ -57,6 +57,7 @@ The project owner is the sole developer and decision-maker. "Approval" below mea
    * The demo runs on the school's real timetable exports, held on the dev machine only.
    * Staff appear by initials only, and students by ID only. The importer drops name columns, even when the source file has them.
    * Real export files live in `data/private/`, which git ignores. They're never committed, never pasted into docs, tickets or commit messages, and never sent to external services.
+   * Exception (decision of 5 Dec 2026): the demo school built from them may also be loaded into the owner's cloud Supabase project. It keeps real set, course and room codes and staff initials, with synthetic student IDs and names. Real student IDs and names never leave the dev machine.
    * CI and the tests use the synthetic seed (`backend/seed/`). It is also the fallback demo school.
    * Gemini may receive real staff initials (decision of 5 Dec 2026). It never receives student IDs or names: the LLM only handles lesson changes. Use a paid-tier Gemini key, since the free tier may use prompts to improve Google's products.
 
