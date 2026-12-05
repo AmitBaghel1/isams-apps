@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     # Comma-separated origins allowed to call the API from a browser.
     cors_origins: str = "http://localhost:3000"
     # The protected curriculum YAML files: repo-root config/ (mounted at /config in Docker).
+    # Day 13: Gemini, backend only. Empty: the LLM endpoints answer 503.
+    gemini_api_key: str = ""
     config_dir: Path = Path(__file__).resolve().parents[2] / "config"
 
     @property

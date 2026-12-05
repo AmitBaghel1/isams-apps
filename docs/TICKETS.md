@@ -562,10 +562,33 @@ On screen:
 - **Evals:** `tests/llm_evals/` holds about 20 phrasings with the expected change for each. They run on demand, not in CI.
 - **Your approval:** every prompt, schema and tool description needs your approval before it's used (AGENTS.md).
 
+**Decisions (owner, 5 Dec 2026):**
+1. Real staff initials may be sent to Gemini; student IDs never are. Use a paid-tier key.
+2. Model: the newest stable Flash model the key can list, confirmed on the day.
+3. New dependency: `google-genai`.
+4. New environment variable: `GEMINI_API_KEY` in `backend/.env`. Without it, the LLM endpoints return `503` and the screens hide the LLM controls.
+5. Scope: the change-request form only (room change, move, swap, reassign).
+6. The parse and explain instructions, the context format and the reply schema were approved as shown in chat. They live verbatim in `backend/app/llm/prompts.py`. Gemini's structured output is used instead of tool calls, so there is no tool description.
+
 **Acceptance:**
 - At least 18 of the 20 evals parse correctly.
 - An out-of-scope ID is rejected in code.
 - Explain never mentions a room, period or set that isn't in the report.
+
+**Status (5 Dec 2026): built; the live evals and the on-screen demo wait for a Gemini key.**
+- **`backend/app/llm/`:**
+  - `provider.py` holds the interface, Gemini, and `get_provider`, which answers `503` without a key;
+  - `prompts.py` holds the approved text verbatim;
+  - `parse.py` and `explain.py` do the work.
+- **Parse:**
+  - The reply is validated with Pydantic. The JSON schema is enforced by Gemini's structured output; there is no separate JSON-schema library.
+  - IDs are resolved by the same `resolve()` the form uses: another teacher's lesson is `403`, and an invented record counts as a bad reply.
+  - A bad reply gets one retry with the same prompt, so there is no extra recovery text to approve; a second bad reply is `ParseFailed` (`422`).
+  - Question candidates outside the user's lessons are dropped.
+- **Explain:** a reply naming any set, room, period, teacher or student not in the report, or citing a rule the report lacks, is replaced by the rule messages.
+- **`/health`:** gains `llm` (true when a key is set), so the screens can hide the controls. The health and contract tests were updated for the new field; they still check everything they did.
+- **Prompt size:** about 1,500 tokens for a teacher. For the timetabler it's about 59,000, because the approved context lists every lesson the user may touch. That's acceptable for the demo; narrowing it would change what the model receives, so it would need approval.
+- **Tests:** `tests/test_llm.py` (11), with a fake provider. The evals are in `tests/llm_evals/run.py`.
 
 ## Day 14: Demo polish
 

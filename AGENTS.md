@@ -58,7 +58,7 @@ The project owner is the sole developer and decision-maker. "Approval" below mea
    * Staff appear by initials only, and students by ID only. The importer drops name columns, even when the source file has them.
    * Real export files live in `data/private/`, which git ignores. They're never committed, never pasted into docs, tickets or commit messages, and never sent to external services.
    * CI and the tests use the synthetic seed (`backend/seed/`). It is also the fallback demo school.
-   * Before day 13, the owner decides whether any real initials or IDs may be sent to Gemini. Until then, the LLM sees synthetic data only.
+   * Gemini may receive real staff initials (decision of 5 Dec 2026). It never receives student IDs or names: the LLM only handles lesson changes. Use a paid-tier Gemini key, since the free tier may use prompts to improve Google's products.
 
 ## Security and data integrity
 

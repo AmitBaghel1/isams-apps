@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { useDemoUser } from "@/components/demo-user";
+import { ExplainReport } from "@/components/llm-assist";
 import { SEVERITY_STYLE } from "@/components/selection-screen";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -429,6 +430,7 @@ function DecisionPanel({
         <span className="text-muted-foreground"> · checked at v{report.snapshot_version}</span>
       </span>
       <Violations report={report} />
+      <ExplainReport report={report} />
       {!open ? (
         <p className="text-sm text-muted-foreground">
           {item.status} by {item.decided_by}

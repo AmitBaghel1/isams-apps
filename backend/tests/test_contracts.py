@@ -53,7 +53,7 @@ def check_report(report):
 def test_users_and_health(db_status):
     assert set(get("/me")) == USER
     assert all(set(u) == USER for u in get("/demo/users"))
-    assert set(client.get("/health").json()) == {"db", "snapshot_version", "status"}
+    assert set(client.get("/health").json()) == {"db", "llm", "snapshot_version", "status"}
 
 
 def test_students_and_selections(db_status):

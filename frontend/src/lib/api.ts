@@ -6,6 +6,7 @@ export type Health = {
   status: "ok";
   db: "ok" | "down";
   snapshot_version: number | null;
+  llm: boolean; // day 13: a Gemini key is set
 };
 
 export type Role = "timetabler" | "igcse_coordinator" | "ib_coordinator" | "teacher";
@@ -418,4 +419,22 @@ export async function downloadChangesCsv(): Promise<Blob> {
   const response = await fetch(`${API_URL}/export/changes.csv`, { headers, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status, null);
   return response.blob();
+}
+
+// ---------------------------------------------------------------- day 13: LLM
+
+export type ParseResult =
+  | { kind: "change"; change: TimetableChange }
+  | { kind: "question"; question: string; candidates: { set: string; period: string }[] };
+
+/** Plain English to a structured change or a question. The API resolves every ID. */
+export function parseRequest(text: string): Promise<ParseResult> {
+  return post<ParseResult>("/llm/parse", { text });
+}
+
+export type Explanation = { text: string; source: "llm" | "rules" };
+
+/** A report in plain English; the API falls back to the rule messages if needed. */
+export function explainReport(report: Report): Promise<Explanation> {
+  return post<Explanation>("/llm/explain", { report });
 }

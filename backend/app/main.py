@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app import approval
 from app.approval import StaleSnapshot
@@ -13,6 +13,9 @@ from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_
 from app.config import Programme, load_config
 from app.db import DbStatus, check_db
 from app.engine import resolve_selection, validate_selection
+from app.llm import provider as llm
+from app.llm.explain import explain
+from app.llm.parse import ParseFailed, parse
 from app.moves import (
     BadMove,
     MoveRequest,
@@ -63,6 +66,7 @@ class Health(BaseModel):
     status: Literal["ok"]
     db: Literal["ok", "down"]
     snapshot_version: int | None
+    llm: bool  # day 13: a Gemini key is set, so the screens show the LLM controls
 
 
 @app.get("/health")
@@ -71,6 +75,7 @@ def health(db_status: Annotated[DbStatus, Depends(check_db)]) -> Health:
         status="ok",
         db="ok" if db_status.reachable else "down",
         snapshot_version=db_status.snapshot_version,
+        llm=llm.available(),
     )
 
 
@@ -111,6 +116,16 @@ def not_saveable(_: Request, exc: NotSaveable) -> JSONResponse:
 @app.exception_handler(BadMove)
 def bad_move(_: Request, exc: BadMove) -> JSONResponse:
     return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
+@app.exception_handler(llm.LLMUnavailable)
+def llm_unavailable(_: Request, exc: llm.LLMUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(ParseFailed)
+def parse_failed(_: Request, exc: ParseFailed) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 @app.exception_handler(BadChange)
@@ -439,3 +454,35 @@ def export_changes(user: Annotated[DemoUser, Depends(current_user)]) -> Response
         media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=changes.csv"},
     )
+
+
+# ---------------------------------------------------------------- day 13: LLM
+
+
+class ParseText(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/llm/parse")
+def llm_parse(
+    body: ParseText,
+    user: Annotated[DemoUser, Depends(current_user)],
+    provider: Annotated[llm.LLMProvider, Depends(llm.get_provider)],
+) -> dict:
+    """A plain-English request as one structured change, or a clarifying question. The
+    change fills the form; the user checks and submits it as usual."""
+    return parse(get_state(), CONFIG, user, body.text, provider)
+
+
+class ExplainBody(BaseModel):
+    report: Report
+
+
+@app.post("/llm/explain")
+def llm_explain(
+    body: ExplainBody,
+    _: Annotated[DemoUser, Depends(current_user)],
+    provider: Annotated[llm.LLMProvider, Depends(llm.get_provider)],
+) -> dict:
+    """A report in plain English. Code discards a reply that names records outside it."""
+    return explain(get_state(), body.report, provider)

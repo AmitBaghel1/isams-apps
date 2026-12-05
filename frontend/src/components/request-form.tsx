@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useDemoUser } from "@/components/demo-user";
+import { DescribeChange, ExplainReport } from "@/components/llm-assist";
 import { SEVERITY_STYLE, STATUS, useDebounced } from "@/components/selection-screen";
 import { TimetableGrid, lessonKey } from "@/components/timetable-grid";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -128,6 +129,28 @@ export function RequestForm() {
     reset({ first: l });
   }
 
+  /** Fill the form from a parsed change (day 13). The lessons come from the API. */
+  async function fill(c: TimetableChange) {
+    const refs = c.type === "lesson_swap" ? [c.a, c.b] : [c];
+    const found = await Promise.all(
+      refs.map(async (r) => {
+        const t = await getTimetable("set", r.set);
+        const hit = t.lessons.find((l) => l.period_id === r.period);
+        if (!hit) throw new Error(`${r.set} has no lesson at ${r.period}`);
+        return hit;
+      }),
+    );
+    if (me?.role === "timetabler") setPicked(found[0].teacher);
+    reset({ kind: c.type, first: found[0] });
+    if (c.type === "lesson_swap") setSecond(found[1]);
+    if (c.type === "room_change") setRoom(c.room);
+    if (c.type === "lesson_move") {
+      setToPeriod(c.to_period);
+      setRoom(c.room ?? null);
+    }
+    if (c.type === "reassign") setNewTeacher(c.teacher);
+  }
+
   async function submit() {
     if (!change) return;
     try {
@@ -157,6 +180,7 @@ export function RequestForm() {
             <CardTitle>Change</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            <DescribeChange onChange={fill} />
             <div className="grid gap-4 sm:grid-cols-2">
               {me?.role === "timetabler" && (
                 <Picker
@@ -263,6 +287,7 @@ export function RequestForm() {
                   ))}
                 </ul>
               )}
+              <ExplainReport report={report} />
               {report.suggestions.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm font-medium">Try instead</p>

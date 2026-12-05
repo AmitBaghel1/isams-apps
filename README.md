@@ -62,6 +62,20 @@ cd frontend; npm install; npm run dev
 
 The app runs at http://localhost:3000. The header badge reads **API ok · DB ok · v1** when the API and the database are both up.
 
+## The LLM (optional)
+
+Plain-English requests and the Explain button use Gemini. Put a paid-tier key in `backend/.env` (git ignores it):
+
+```
+GEMINI_API_KEY=your-key
+```
+
+Then restart the API (`docker compose restart api`). Without a key, the app works as before and the LLM controls stay hidden. The tests never call Gemini. The 20 evals do, so they run only on demand:
+
+```powershell
+docker compose run --rm api uv run --no-sync python -m tests.llm_evals.run
+```
+
 ## Checks
 
 These are the same checks CI runs on every push. Backend checks run in the API container:
