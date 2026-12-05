@@ -90,7 +90,7 @@ def _edit(state: State, user: DemoUser, c) -> Edit:
         a, b = _lessons(state, user, c.a), _lessons(state, user, c.b)
         pairs = [(x, replace(x, period=b[0].period, room=b[0].room)) for x in a]
         pairs += [(x, replace(x, period=a[0].period, room=a[0].room)) for x in b]
-        return Edit(c.type, tuple(pairs))
+        return _changed(Edit(c.type, tuple(pairs)))
     lessons = _lessons(state, user, c)
     if isinstance(c, RoomChange | LessonMove) and c.room and c.room not in state.rooms:
         raise UnknownRecord(f"Unknown room: {c.room}")
@@ -102,7 +102,15 @@ def _edit(state: State, user: DemoUser, c) -> Edit:
         if c.teacher not in state.teachers:
             raise UnknownRecord(f"Unknown teacher: {c.teacher}")
         new = {"teacher": c.teacher}
-    return Edit(c.type, tuple((x, replace(x, **new)) for x in lessons))
+    return _changed(Edit(c.type, tuple((x, replace(x, **new)) for x in lessons)))
+
+
+def _changed(edit: Edit) -> Edit:
+    """Refuse a change that leaves the timetable as it is, such as swapping two lessons of
+    one set (each takes the other's period and room) or moving a lesson to its own room."""
+    if {old for old, _ in edit.lessons} == {new for _, new in edit.lessons}:
+        raise BadChange("This change leaves the timetable as it is")
+    return edit
 
 
 def resolve(state: State, cfg: Config, user: DemoUser, request: ChangeRequest) -> Trial:

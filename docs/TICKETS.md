@@ -449,7 +449,7 @@ On screen:
 - **Viewer scope:** a teacher sees their own timetable and the sets they teach; other teachers, rooms and students return `403`. Coordinators see students and sets in their grades, and any teacher or room. The timetabler sees everything. `GET /timetable/student/{id}` keeps its Day 8 shape.
 - **Approved-but-unapplied outline** moves to Day 12, when approvals exist. The lessons being edited are highlighted now, and a move's target period is outlined.
 - **`lesson_move` takes an optional `room`,** so a "period in room" suggestion fills one change.
-- **Scenario 3 as a teacher:** `teacher01` swaps two of their own `9CHE-1` lessons (`B-MON-P2` with `A-WED-P3`). No seed change.
+- **Scenario 3 as a teacher:** `teacher03` swaps their `7GEO-2` `A-TUE-P3` and `7HIS-2` `A-TUE-P5` lessons. *(Changed on 5 Dec 2026: the first choice, two `9CHE-1` lessons, changed nothing; see Day 12.)*
 - **`POST /requests`** holds exactly one change (400 otherwise). It re-checks on the server and saves even a failing request, so the approver sees it. A reassign is stored as `teacher_reassign`.
 - **`GET /timetable/options`** lists rooms, teacher codes and teaching periods for the form. Coordinators see a "not available" message on the form.
 
@@ -488,7 +488,7 @@ On screen:
 - **Change list:** one row per changed field of each lesson (period, room or teacher), and one row per set move. The CSV is a stub with the columns `request_id, seq, description, student, set, period, field, from, to`. **Mark applied** works per row; when every row of a request is marked, the request becomes `applied`.
 - **Viewer:** the timetable API adds `pending` to each lesson. Lessons with approved changes not yet entered in iSAMS have a dashed amber outline.
 - **Scenario 9 data:** `9CHE-1` and `8SCI-1` both at `B-MON-P2` into `L18`. No seed change.
-- **Found while testing:** a swap trades period and room, so swapping two lessons of the *same* set changes nothing. Day 11's scenario 3 demo (`teacher01`, two `9CHE-1` lessons) passed only because of this. It needs a fix, which is still open.
+- **Found while testing, fixed:** a swap trades period and room, so swapping two lessons of the *same* set changes nothing, and Day 11's scenario 3 demo passed only because of this. Any change that leaves the timetable as it is (that swap, a room change to the same room, a move to the same period) is now refused with `400`. The seed links `teacher03` to scenario 3's teacher (T101, who teaches `7GEO-2` and `7HIS-2`), so a teacher user runs scenario 3.
 
 ## Day 13: LLM
 

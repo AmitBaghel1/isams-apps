@@ -8,7 +8,7 @@ from app.config import load_config
 from app.main import app
 from app.settings import settings
 from app.state import get_state
-from app.timetable import ChangeRequest, resolve, validate
+from app.timetable import BadChange, ChangeRequest, resolve, validate
 
 client = TestClient(app)
 CFG = load_config(settings.config_dir)
@@ -201,7 +201,10 @@ def test_same_day_limit(state):
 
 def test_swap_atomic(state):
     p = sorted(state.periods_of_set("9CHE-1"))[0]
-    assert "SWAP_ATOMIC" in rules(state, swap("9CHE-1", p, "9CHE-1", p))
+    other = next(x.set_code for x in state.lessons_at(p) if x.set_code != "9CHE-1")
+    assert "SWAP_ATOMIC" in rules(state, swap("9CHE-1", p, other, p))  # same period
+    with pytest.raises(BadChange):  # a lesson with itself changes nothing (day 12 fix)
+        check(state, swap("9CHE-1", p, "9CHE-1", p))
     # Each half alone clashes with the other half; the swap as one change passes.
     assert "TEACHER_FREE" in rules(state, move("7GEO-2", "A-TUE-P3", "A-TUE-P5"))
     assert "SWAP_ATOMIC" not in rules(state, SCENARIO_3)
@@ -257,3 +260,25 @@ def test_bad_changes_are_rejected(db_status):
     assert post(move("9CHE-1", "A-MON-P9", "A-MON-P1")).status_code == 404  # no such lesson
     assert post(room("9CHE-1", "B-MON-P2", "NOPE")).status_code == 404
     assert post({"type": "teleport"}).status_code == 422
+
+
+def test_a_change_that_leaves_the_timetable_as_it_is_is_rejected(state):
+    """A swap trades period and room, so swapping two lessons of one set changes nothing.
+    Found on day 12: the day 11 demo of scenario 3 'passed' with such a swap."""
+
+    def post(change):
+        body = {"changes": [change]}
+        return client.post("/requests/validate", json=body, headers=as_user("timetabler"))
+
+    a, b = sorted(state.periods_of_set("9CHE-1"))[:2]
+    assert post(swap("9CHE-1", a, "9CHE-1", b)).status_code == 400
+    lesson = state.lesson("9CHE-1", a)
+    assert post(room("9CHE-1", a, lesson.room)).status_code == 400
+    assert post(move("9CHE-1", a, a)).status_code == 400
+
+
+def test_scenario_3_is_a_teachers_own_swap(db_status):
+    """Acceptance (day 11): a teacher user runs scenario 3. teacher03 teaches both lessons."""
+    body = {"changes": [SCENARIO_3]}
+    found = client.post("/requests/validate", json=body, headers=as_user("teacher03"))
+    assert found.status_code == 200 and found.json()["status"] == "pass"

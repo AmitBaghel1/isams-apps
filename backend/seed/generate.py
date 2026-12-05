@@ -1169,7 +1169,7 @@ def build_school(seed: int = SEED) -> School:
     for username, set_code in [
         ("teacher01", "9CHE-1"),
         ("teacher02", "11ECOHL-1"),
-        ("teacher03", "9MAT-1"),
+        ("teacher03", "7GEO-2"),  # scenario 3: teaches both 7GEO-2 and 7HIS-2 (day 12 fix)
         ("teacher04", "9ENG-1"),
     ]:
         teacher = by_code[set_code].teacher
