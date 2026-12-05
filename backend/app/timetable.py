@@ -209,9 +209,12 @@ def validate(state: State, cfg: Config, user: DemoUser, request: ChangeRequest) 
 STORED_TYPE = {"reassign": "teacher_reassign"}  # change_requests.type names it so
 
 
-def view(state: State, user: DemoUser, kind: str, key: str) -> dict:
+def view(
+    state: State, user: DemoUser, kind: str, key: str, pending: set[tuple[str, str]] | None = None
+) -> dict:
     """A teacher's, room's, set's or student's lessons, within the user's scope.
 
+    `pending` marks lessons with approved changes not yet entered in iSAMS (day 12).
     Teachers: their own timetable and the sets they teach. Coordinators: students and sets
     in their grades, and any teacher or room. The timetabler: everything.
     """
@@ -249,7 +252,7 @@ def view(state: State, user: DemoUser, kind: str, key: str) -> dict:
         chosen = [x for x in state.lessons if x.set_code in mine]
     else:
         raise UnknownRecord(f"Unknown timetable kind: {kind}")
-    return {"kind": kind, "id": key, "lessons": lesson_rows(state, chosen)}
+    return {"kind": kind, "id": key, "lessons": lesson_rows(state, chosen, pending)}
 
 
 def options(state: State) -> dict:

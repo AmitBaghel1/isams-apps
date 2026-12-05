@@ -218,6 +218,7 @@ export type TimetableLesson = {
   course_name: string;
   teacher: string;
   room: string;
+  pending?: boolean; // approved, not yet entered in iSAMS (day 12)
 };
 
 export type StudentTimetable = { student_id: string; sets: string[]; lessons: TimetableLesson[] };
@@ -327,4 +328,94 @@ export function validateChange(change: TimetableChange): Promise<MoveReport> {
 
 export function submitChange(change: TimetableChange): Promise<{ id: string; report: MoveReport }> {
   return post("/requests", { changes: [change] });
+}
+
+// ---------------------------------------------------------------- approvals (day 12)
+
+export type RequestType =
+  | "room_change"
+  | "lesson_move"
+  | "lesson_swap"
+  | "teacher_reassign"
+  | "set_move"
+  | "new_student"
+  | "subject_selection";
+
+export type RequestStatus = "submitted" | "approved" | "rejected" | "applied";
+
+export type QueueItem = {
+  id: string;
+  type: RequestType;
+  summary: string;
+  requested_by: string;
+  status: RequestStatus;
+  created_at: string;
+  snapshot_version: number | null;
+  report: MoveReport | null; // as checked when submitted
+  current: MoveReport | null; // re-checked now, when the timetable has moved on
+  decided_by: string | null;
+  decision_reason: string | null;
+};
+
+export type BatchResult = {
+  status: Report["status"];
+  snapshot_version: number;
+  requests: { id: string; alone: Report; together: Report }[];
+};
+
+export type ChangeRow = {
+  id: number;
+  request_id: string;
+  seq: number;
+  description: string;
+  fields: Record<string, string | null>;
+  approved_at: string;
+  applied_at: string | null;
+  applied_by: string | null;
+};
+
+export type Seen = { seen_version: number; seen_status: Report["status"] };
+
+export function getQueue(filter: { type?: string; status?: string }): Promise<QueueItem[]> {
+  const params = new URLSearchParams();
+  if (filter.type) params.set("type", filter.type);
+  if (filter.status) params.set("status", filter.status);
+  return apiFetch(`/requests?${params}`);
+}
+
+export function batchValidate(ids: string[]): Promise<BatchResult> {
+  return post("/requests/batch/validate", { ids });
+}
+
+export function approveRequest(id: string, seen: Seen): Promise<{ snapshot_version: number }> {
+  return post(`/requests/${id}/approve`, seen);
+}
+
+export function overrideRequest(
+  id: string,
+  reasons: Record<string, string>,
+  seen: Seen,
+): Promise<{ snapshot_version: number }> {
+  return post(`/requests/${id}/override`, { reasons, ...seen });
+}
+
+export function rejectRequest(id: string, reason: string): Promise<unknown> {
+  return post(`/requests/${id}/reject`, { reason });
+}
+
+export function getChanges(): Promise<ChangeRow[]> {
+  return apiFetch("/changes");
+}
+
+export function markApplied(id: number): Promise<{ request_applied: boolean }> {
+  return post(`/changes/${id}/applied`, {});
+}
+
+/** The CSV carries the demo user's header, so it's fetched rather than linked. */
+export async function downloadChangesCsv(): Promise<Blob> {
+  const headers = new Headers();
+  if (demoUser) headers.set("X-Demo-User", demoUser);
+  const response = await fetch(`${API_URL}/export/changes.csv`, { headers, cache: "no-store" });
+  if (!response.ok) throw new ApiError(response.status, null);
+  return response.blob();
 }

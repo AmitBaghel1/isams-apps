@@ -10,7 +10,8 @@ const PERIODS = [0, 1, 2, 3, 4, 5];
 export const lessonKey = (l: { set: string; period_id: string }) => `${l.set}@${l.period_id}`;
 
 /** A two-week timetable. `highlight` marks the lessons of some sets. With `onSelect` the
- * lessons are buttons; `selected` marks lessons by `lessonKey` and `target` outlines a period. */
+ * lessons are buttons; `selected` marks lessons by `lessonKey` and `target` outlines a period.
+ * Lessons with approved changes not yet entered in iSAMS (`pending`) have an amber outline. */
 export function TimetableGrid({
   lessons,
   highlight = [],
@@ -77,6 +78,8 @@ export function TimetableGrid({
                           );
                           const style = cn(
                             "block w-full rounded px-1 text-left",
+                            l.pending &&
+                              "outline-2 -outline-offset-2 outline-dashed outline-amber-500",
                             (highlight.includes(l.set) || selected.includes(lessonKey(l))) &&
                               "bg-primary text-primary-foreground",
                           );

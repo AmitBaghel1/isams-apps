@@ -175,8 +175,11 @@ def lessons_of(state: State, mine: set[str]) -> list[dict]:
     return lesson_rows(state, [x for x in state.lessons if x.set_code in mine])
 
 
-def lesson_rows(state: State, chosen: list[Lesson]) -> list[dict]:
-    """Lessons as timetable grid rows, in timetable order."""
+def lesson_rows(
+    state: State, chosen: list[Lesson], pending: set[tuple[str, str]] | None = None
+) -> list[dict]:
+    """Lessons as timetable grid rows, in timetable order. `pending`: (set, period) of
+    lessons with approved changes not yet entered in iSAMS."""
     lessons = []
     for lesson in chosen:
         week, day, period = _period(lesson.period)
@@ -192,6 +195,7 @@ def lesson_rows(state: State, chosen: list[Lesson]) -> list[dict]:
                 "course_name": state.courses[s.course].name,
                 "teacher": lesson.teacher,
                 "room": lesson.room,
+                "pending": (lesson.set_code, lesson.period) in (pending or ()),
             }
         )
     order = list(DAYS.values())

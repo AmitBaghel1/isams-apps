@@ -4,9 +4,11 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 
+from app import approval
+from app.approval import StaleSnapshot
 from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
 from app.config import Programme, load_config
 from app.db import DbStatus, check_db
@@ -84,6 +86,13 @@ def unknown_record(_: Request, exc: UnknownRecord) -> JSONResponse:
 
 @app.exception_handler(NotApprovable)
 def not_approvable(_: Request, exc: NotApprovable) -> JSONResponse:
+    return JSONResponse(
+        status_code=409, content={"detail": str(exc), "report": exc.report.model_dump()}
+    )
+
+
+@app.exception_handler(StaleSnapshot)
+def stale_snapshot(_: Request, exc: StaleSnapshot) -> JSONResponse:
     return JSONResponse(
         status_code=409, content={"detail": str(exc), "report": exc.report.model_dump()}
     )
@@ -273,9 +282,9 @@ def timetable(kind: str, key: str, user: Annotated[DemoUser, Depends(current_use
     """A teacher's, room's, set's or student's lessons, scoped by role. A student's timetable
     is derived from enrolments, sets and lessons, never stored."""
     state = get_state()
-    found = view(state, user, kind, key)
-    if kind == "student":
-        found |= student_timetable(state, key)  # keeps the day 8 shape: student_id, sets
+    found = view(state, user, kind, key, approval.pending_lessons())
+    if kind == "student":  # keeps the day 8 shape: student_id, sets
+        found |= {k: v for k, v in student_timetable(state, key).items() if k != "lessons"}
     return found
 
 
@@ -332,3 +341,93 @@ def requests_validate(
 def requests_save(request: ChangeRequest, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
     """Re-check one timetable change and save it, with its report and snapshot version."""
     return save(get_state(), CONFIG, user, request)
+
+
+# ---------------------------------------------------------------- approvals (day 12)
+
+
+@app.get("/requests")
+def requests_queue(
+    user: Annotated[DemoUser, Depends(current_user)],
+    type: str | None = None,
+    status: str | None = None,
+) -> list[dict]:
+    """The approval queue in the user's scope; stale requests are re-checked."""
+    return approval.queue(CONFIG, user, type, status)
+
+
+class BatchCheck(BaseModel):
+    ids: list[str]
+
+
+@app.post("/requests/batch/validate")
+def requests_batch(body: BatchCheck, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Apply the requests in order to one trial copy: BATCH_CONFLICT names both requests."""
+    return approval.batch_validate(CONFIG, user, body.ids)
+
+
+class Decision(BaseModel):
+    seen_version: int | None = None  # the snapshot version the approver's report came from
+    seen_status: str | None = None
+
+
+class OverrideDecision(Decision):
+    reasons: dict[str, str]  # one per soft rule
+
+
+class RejectDecision(BaseModel):
+    reason: str
+
+
+@app.post("/requests/{request_id}/approve")
+def request_approve(
+    request_id: str, user: Annotated[DemoUser, Depends(current_user)], body: Decision | None = None
+) -> dict:
+    """Green only: re-checks against the latest snapshot and applies in one transaction."""
+    body = body or Decision()
+    return approval.approve(CONFIG, user, request_id, None, body.seen_version, body.seen_status)
+
+
+@app.post("/requests/{request_id}/override")
+def request_override(
+    request_id: str, body: OverrideDecision, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    """Amber: needs a reason for each soft rule."""
+    return approval.approve(
+        CONFIG, user, request_id, body.reasons, body.seen_version, body.seen_status
+    )
+
+
+@app.post("/requests/{request_id}/reject")
+def request_reject(
+    request_id: str, body: RejectDecision, user: Annotated[DemoUser, Depends(current_user)]
+) -> dict:
+    return approval.reject(user, request_id, body.reason)
+
+
+@app.get("/changes")
+def changes(_: Annotated[DemoUser, Depends(current_user)], pending: bool = False) -> list[dict]:
+    """The change list for iSAMS, in the order to apply it."""
+    return approval.change_list(pending)
+
+
+@app.post("/changes/{change_id}/applied")
+def change_applied(change_id: int, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    return approval.mark_applied(user, change_id)
+
+
+@app.get("/export/changes.csv")
+def export_changes(_: Annotated[DemoUser, Depends(current_user)]) -> Response:
+    """The pending change list as CSV (a stub format)."""
+    import csv
+    import io
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(approval.CSV_COLUMNS)
+    writer.writerows(approval.export_rows())
+    return Response(
+        out.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=changes.csv"},
+    )

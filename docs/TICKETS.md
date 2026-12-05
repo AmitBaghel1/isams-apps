@@ -479,6 +479,17 @@ On screen:
 - Two concurrent approvals against the same snapshot can't both apply: the second re-validates or fails with `StaleSnapshot`.
 - A failure partway through an approval leaves the database unchanged.
 
+**Status:** completed and tested, awaiting your review. Decisions made on 5 Dec 2026:
+- **Locking:** an approval locks the request row, then the snapshot row (`for update`), re-checks, writes, and bumps the version in one transaction. A second approval at the same moment waits, then re-checks against the new state.
+- **`StaleSnapshot` (409):** an approval may send the snapshot version and status the approver saw. If the timetable has moved on and the re-check now gives a different status, the approval is refused with the new report. If the status is the same, it goes ahead.
+- **Stale requests in the queue** are re-checked each time the queue loads, without saving the result. The stored report is kept, so "was green, now red: ROOM_FREE" shows until someone decides.
+- **`new_student` approval is not in the demo:** creating a student needs a name, and the app shows students by ID only. These requests can be rejected but not approved.
+- **Subject selections** go through the same approve, override and reject endpoints, using the Day 7 logic: coordinators approve, and the snapshot doesn't change. `/selections/{id}/approve` still works.
+- **Change list:** one row per changed field of each lesson (period, room or teacher), and one row per set move. The CSV is a stub with the columns `request_id, seq, description, student, set, period, field, from, to`. **Mark applied** works per row; when every row of a request is marked, the request becomes `applied`.
+- **Viewer:** the timetable API adds `pending` to each lesson. Lessons with approved changes not yet entered in iSAMS have a dashed amber outline.
+- **Scenario 9 data:** `9CHE-1` and `8SCI-1` both at `B-MON-P2` into `L18`. No seed change.
+- **Found while testing:** a swap trades period and room, so swapping two lessons of the *same* set changes nothing. Day 11's scenario 3 demo (`teacher01`, two `9CHE-1` lessons) passed only because of this. It needs a fix, which is still open.
+
 ## Day 13: LLM
 
 **Goal:** plain-English requests and plain-English explanations, with code still deciding everything.

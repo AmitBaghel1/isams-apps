@@ -103,6 +103,8 @@ export function TimetableViewer() {
           <>
             <p className="text-sm text-muted-foreground">
               {shown.lessons.length} lessons over the two-week cycle for {shown.id}.
+              {shown.lessons.some((l) => l.pending) &&
+                " Lessons with a dashed amber outline have approved changes not yet entered in iSAMS."}
             </p>
             <TimetableGrid lessons={shown.lessons} />
           </>
