@@ -263,12 +263,17 @@ def view(
     return {"kind": kind, "id": key, "lessons": lesson_rows(state, chosen, pending)}
 
 
+# The importer puts lessons that have no room (e.g. PE outdoors) in this placeholder room.
+NO_ROOM = "NOROOM"
+
+
 def options(state: State) -> dict:
     """What the request form can pick: rooms, teachers (codes only) and teaching periods."""
     return {
         "rooms": [
             {"code": r.code, "type": r.type, "capacity": r.capacity, "block": r.block}
             for r in sorted(state.rooms.values(), key=lambda r: r.code)
+            if r.code != NO_ROOM
         ],
         "teachers": sorted(state.teachers),
         "periods": list(state.lesson_periods),

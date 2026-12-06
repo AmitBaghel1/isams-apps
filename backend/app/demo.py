@@ -49,11 +49,16 @@ SELECTIONS = {
         "ibcoord",
         "selections",
         (
-            "New student: Grade 11, Singapore Citizen, MTL, home language Chinese.",
-            "Programme IB Diploma. Subjects: Physics HL, Chemistry HL, Biology HL,",
-            "English Literature SL, Maths Analysis & Approaches SL, Economics SL.",
+            "New student: Grade 11, International, MTL status Not applicable, home language "
+            "English.",
+            "Programme IB Diploma. Leave Group 2 empty. Group 1 English Literature SL,",
+            "Group 3 Economics HL, Group 4 Physics HL, Group 5 Maths Analysis & Approaches SL,",
+            "Group 6 Chemistry HL.",
         ),
-        "Red: IB_GROUPS_1_TO_5 (no Group 2 language).",
+        # Rehearsal, 6 Dec 2026: the form has one row per group, so with Group 2 empty only 5
+        # subjects fit, and the 5-subject reds come too.
+        "Red: IB_GROUPS_1_TO_5 (no Group 2 language). The other reds follow from having 5 "
+        "subjects.",
     ),
     6: Scenario(
         "Singapore Citizen whose only language is Spanish",
@@ -71,10 +76,11 @@ SELECTIONS = {
         "ibcoord",
         "placement",
         (
-            "New student: Grade 11, International, home language Korean.",
-            "Programme IB Diploma. Subjects: English Literature SL, Korean B SL,",
-            "Economics HL, Chemistry HL, Maths Analysis & Approaches SL, Biology HL.",
-            "Find placements.",
+            "New student: Grade 11, International, MTL status Not applicable, home language "
+            "Korean.",
+            "Programme IB Diploma. Group 1 English Literature SL, Group 2 Korean B SL,",
+            "Group 3 Economics HL, Group 4 Chemistry HL, Group 5 Maths Analysis & Approaches SL,",
+            "Group 6 Biology HL. Then Find placements.",
         ),
         "Ranked, clash-free set combinations, each with a Korean B set.",
     ),
@@ -99,7 +105,7 @@ def _school(
             "teacher01",
             "requests",
             (
-                "Change: Room change.",
+                "Type of change: Room change.",
                 f"Lesson: {lab_set} at {lab_period}.",
                 f"New room: {lab}.",
             ),
@@ -110,18 +116,18 @@ def _school(
             "teacher02",
             "requests",
             (
-                "Change: Lesson move.",
+                "Type of change: Move the lesson.",
                 f"Lesson: {move_set} at {move_from}.",
-                f"Move to: {move_to}.",
+                f"Move to period: {move_to}.",
             ),
-            f"Red: STUDENTS_FREE, naming the students who have {other} then.",
+            f"Red: STUDENTS_FREE, saying how many students have {other} then.",
         ),
         3: Scenario(
             "Swap two of a teacher's lessons",
             "teacher03",
             "requests",
             (
-                "Change: Swap.",
+                "Type of change: Swap with another lesson.",
                 f"First lesson: {a_set} at {a_period}.",
                 f"Second lesson: {b_set} at {b_period}.",
             ),
@@ -171,7 +177,7 @@ SCHOOLS = {
         ("09ChemU", "A-WED-P5", "L1", ""),
         ("11HEconR", "A-MON-P1", "A-MON-P5", "Biology HL or Chemistry HL"),
         ("07L1GerP", "A-FRI-P2", "08FLGermP", "A-FRI-P4"),
-        ("10FLChiP", "10FLChiQ", "10FLChiS or 10FLChiR"),
+        ("10FLChiP", "10FLChiQ", "10FLChiR (and the empty 10FLChiS)"),
         ("12SESSP", "12SEnLLW", "A-FRI-P1", "1C1"),
     ),
 }

@@ -282,3 +282,16 @@ def test_scenario_3_is_a_teachers_own_swap(db_status):
     body = {"changes": [SCENARIO_3]}
     found = client.post("/requests/validate", json=body, headers=as_user("teacher03"))
     assert found.status_code == 200 and found.json()["status"] == "pass"
+
+
+def test_the_room_picker_leaves_out_the_no_room_placeholder():
+    """Rehearsal, 6 Dec 2026: lessons with no room (e.g. PE) sit in NOROOM, which isn't a room."""
+    from dataclasses import replace
+
+    from app.state import Room, State
+    from app.timetable import NO_ROOM, options
+
+    rooms = {"L1": Room("L1", "L", 28, "Science Lab"), NO_ROOM: Room(NO_ROOM, "", 28, "General")}
+    state = State(1, {}, {}, {}, frozenset(), ())
+    codes = [r["code"] for r in options(replace(state, rooms=rooms))["rooms"]]
+    assert codes == ["L1"]

@@ -28,6 +28,7 @@ from pathlib import Path
 
 from app.config import Config, load_config
 from app.settings import settings
+from app.timetable import NO_ROOM
 from seed.generate import DEPARTMENT, SEED, Course, School, build_courses, load_tables, tables
 from seed.names import FIRST_NAMES, SURNAMES
 from seed.timetabler import DAY_NAMES, period_id
@@ -268,8 +269,6 @@ ROOM_TYPE = {
     "Computer Science": "ICT",
     "Physical Education": "Gym",
 }
-# Lessons the export lists without a room (mostly PE outdoors, some registration groups).
-NO_ROOM = "NOROOM"
 MIN_ROOM_CAPACITY = 28  # ASSUMPTION: the export has no capacities
 # Day 14 demo scenarios on the real school (app/demo.py). teacher01-03 teach scenarios 1-3;
 # scenario 8's set is made exactly full, as the synthetic school does with its own.

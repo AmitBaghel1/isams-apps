@@ -222,6 +222,13 @@ export type TimetableLesson = {
   pending?: boolean; // approved, not yet entered in iSAMS (day 12)
 };
 
+/** Lessons with no room (e.g. PE outdoors) sit in this placeholder room (backend NO_ROOM). */
+const NO_ROOM = "NOROOM";
+
+export function roomLabel(room: string, none = "—"): string {
+  return room === NO_ROOM ? none : room;
+}
+
 export type StudentTimetable = { student_id: string; sets: string[]; lessons: TimetableLesson[] };
 
 export function validateMove(studentId: string, move: MoveRequest): Promise<MoveCheck> {

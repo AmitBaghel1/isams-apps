@@ -26,6 +26,7 @@ import {
   type TimetableOptions,
   getTimetable,
   getTimetableOptions,
+  roomLabel,
   submitChange,
   validateChange,
 } from "@/lib/api";
@@ -210,7 +211,7 @@ export function RequestForm() {
                   ? `Now click the lesson to swap ${first.set} (${first.period_id}) with.`
                   : second
                     ? `Swap ${first.set} at ${first.period_id} with ${second.set} at ${second.period_id}.`
-                    : `Lesson: ${first.set} at ${first.period_id} in ${first.room}.`}
+                    : `Lesson: ${first.set} at ${first.period_id} in ${roomLabel(first.room, "no room")}.`}
             </p>
             {first && kind === "room_change" && (
               <Picker

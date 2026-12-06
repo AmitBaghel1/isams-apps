@@ -1,7 +1,7 @@
 "use client";
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { TimetableLesson } from "@/lib/api";
+import { type TimetableLesson, roomLabel } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"] as const;
@@ -72,7 +72,7 @@ export function TimetableGrid({
                             <>
                               <div className="truncate font-medium">{l.course_name}</div>
                               <div className="truncate opacity-80">
-                                {l.set} · {l.room} · {l.teacher}
+                                {l.set} · {roomLabel(l.room)} · {l.teacher}
                               </div>
                             </>
                           );
@@ -91,7 +91,7 @@ export function TimetableGrid({
                                 style,
                                 "hover:ring-2 hover:ring-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
                               )}
-                              aria-label={`${l.course_name} ${l.set}, ${l.period_id}, room ${l.room}, ${l.teacher}`}
+                              aria-label={`${l.course_name} ${l.set}, ${l.period_id}, ${roomLabel(l.room, "") ? `room ${l.room}` : "no room"}, ${l.teacher}`}
                               aria-pressed={selected.includes(lessonKey(l))}
                               onClick={() => onSelect(l)}
                             >

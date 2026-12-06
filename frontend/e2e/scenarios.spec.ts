@@ -156,6 +156,35 @@ test("a coordinator's approval queue loads without the timetabler's change list"
   await expect(page.getByRole("alert").filter({ hasText: /can't|error/i })).toHaveCount(0);
 });
 
+// Rehearsal, 6 Dec 2026: the real school's PE lessons have no room; show "—", not NOROOM.
+test("a lesson without a room shows a dash", async ({ page }) => {
+  await page.route(/\/timetable\/teacher\/T999$/, (route) =>
+    route.fulfill({
+      json: {
+        kind: "teacher",
+        id: "T999",
+        lessons: [
+          {
+            period_id: "A-MON-P1",
+            week: "A",
+            day: "Mon",
+            period: 1,
+            set: "9PE-1",
+            course: "IG-PEC",
+            course_name: "PE Core",
+            teacher: "T999",
+            room: "NOROOM",
+          },
+        ],
+      },
+    }),
+  );
+  await openAs(page, "timetabler", "/timetable");
+  await page.getByLabel("Code").fill("T999");
+  await expect(page.getByText("9PE-1 · — · T999")).toBeVisible();
+  await expect(page.getByText(/NOROOM/)).toHaveCount(0);
+});
+
 // Day 14: the dashboard's reset and scenario buttons. Last, as the reset reloads the school.
 async function resetDemo(page: Page) {
   await page.getByRole("button", { name: "Reset demo" }).click();

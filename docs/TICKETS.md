@@ -653,3 +653,13 @@ Bugs fixed on the way, each with a failing test first:
 - The state cache missed a reload that left the version unchanged. It is now keyed on version and load time.
 
 On the realistic school, scenario 3 now uses the German swap 07L1GerP ↔ 08FLGermP. The Japanese sets chosen earlier are taught together, so swapping them is correctly red (`LESSON_COUNT_KEPT`).
+
+**Rehearsal (6 Dec 2026), on the realistic school from a fresh reset.** All 9 scenarios ran; scenario 9's approval took the snapshot to v2, and the final reset brought it back to v1. Fixed, each with a failing test first:
+- Switching the demo user kept the last user's half-made change on screen. Each screen now starts afresh.
+- Lessons without a room showed "NOROOM", and the room picker offered it as a room. They now show "—", and the picker leaves it out.
+
+Script and card changes (owner approved the recommendation):
+- Scenario 5 can't be entered as first written: with Group 2 empty the form fits only 5 subjects. It now uses an International student with 5 subjects, so `LANG_MTL_SCPR` no longer appears. `IB_GROUPS_1_TO_5` still shows, along with 3 reds that follow from having 5 subjects.
+- The cards use the screens' own labels. Scenario 2 says how many students clash, as the screen does. Scenario 8 points to 10FLChiR, because 10FLChiS has no students.
+
+Not fixed (follow-up): `ROOM_FREE` treats the NOROOM placeholder as a real room, so moving one roomless lesson onto another's period would report a false room clash.
