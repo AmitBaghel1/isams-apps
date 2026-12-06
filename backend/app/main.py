@@ -9,7 +9,14 @@ from pydantic import BaseModel, Field
 
 from app import approval, demo
 from app.approval import StaleSnapshot
-from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
+from app.auth import (
+    DemoUser,
+    OutOfScope,
+    UnknownUser,
+    current_user,
+    list_demo_users,
+    signed_in_email,
+)
 from app.config import Programme, load_config
 from app.db import DbStatus, check_db
 from app.engine import resolve_selection, validate_selection
@@ -151,8 +158,8 @@ def _out(user: DemoUser) -> UserOut:
 
 
 @app.get("/demo/users")
-def demo_users() -> list[UserOut]:
-    """Users for the role switcher. Synthetic demo accounts, not real authentication."""
+def demo_users(_: Annotated[str | None, Depends(signed_in_email)]) -> list[UserOut]:
+    """Users for the role switcher. With sign-in on, only signed-in people see the list."""
     return [_out(u) for u in list_demo_users()]
 
 

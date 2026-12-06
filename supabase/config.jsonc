@@ -282,6 +282,15 @@
       //   "sender_name": "Admin"
       // },
 
+      // Deploy 1: the sign-in email carries a code to type in, not only a link. The cloud
+      // project needs the same text in Authentication > Email Templates > Magic link.
+      "template": {
+        "magic_link": {
+          "subject": "Your sign-in code",
+          "content_path": "./supabase/templates/magic_link.html"
+        }
+      },
+
       // Uncomment to customize email template
       // "template": {
       //   "invite": {

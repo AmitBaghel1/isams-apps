@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # The protected curriculum YAML files: repo-root config/ (mounted at /config in Docker).
     # Day 13: Gemini, backend only. Empty: the LLM endpoints answer 503.
     gemini_api_key: str = ""
+    # Deploy 1: the Supabase project URL. Set, the API needs a Supabase sign-in token on every
+    # request; empty (localhost, CI), the demo role switcher's X-Demo-User header is trusted.
+    supabase_url: str = ""
     config_dir: Path = Path(__file__).resolve().parents[2] / "config"
 
     @property

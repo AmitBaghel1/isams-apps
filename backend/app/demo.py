@@ -212,8 +212,8 @@ def reset(user: DemoUser) -> dict:
         school = "synthetic"
     with connect() as conn:
         conn.execute(
-            "insert into audit_log (action, actor, after) values ('reset', %s, %s)",
-            (user.username, Jsonb({"school": school, "snapshot_version": 1})),
+            "insert into audit_log (action, actor, email, after) values ('reset', %s, %s, %s)",
+            (user.username, user.email, Jsonb({"school": school, "snapshot_version": 1})),
         )
     return {"school": school, "snapshot_version": 1}
 

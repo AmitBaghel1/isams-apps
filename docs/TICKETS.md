@@ -663,3 +663,29 @@ Script and card changes (owner approved the recommendation):
 - The cards use the screens' own labels. Scenario 2 says how many students clash, as the screen does. Scenario 8 points to 10FLChiR, because 10FLChiS has no students.
 
 Fixed after the rehearsal: `ROOM_FREE` treated the NOROOM placeholder as a real room, so moving one roomless lesson onto another's period reported a false room clash. It now skips NOROOM.
+
+## Deploy 1: Sign-in for the live site
+
+**Status (6 Dec 2026): built, awaiting review.** Deployment plan approved by the owner: the frontend on Vercel, the API on DigitalOcean App Platform (Singapore) and the existing Supabase Pro database. Sign-in comes first, because on a public URL anyone could send `X-Demo-User: timetabler`.
+
+Decisions approved by the owner:
+1. Supabase Auth with an emailed one-time code. The owner sets up an SMTP sender in the cloud project.
+2. On the live site, only the signed-in timetabler sees the role switcher. Everyone else is fixed to their own demo user.
+3. `audit_log` also records the signed-in email.
+4. The sign-in list starts with the owner, as timetabler. Emails go straight into the cloud database, never into the repo.
+
+Build:
+- Sign-in is on when `SUPABASE_URL` is set (API) and `NEXT_PUBLIC_SUPABASE_URL` is set (web). Without them the app keeps the demo role switcher, as on localhost and in CI.
+- The API checks the Supabase token against the project's published signing keys, then maps the email to a demo user through a new `app_users` table. An email not on the list gets 403.
+- Tests: no token, a bad token, an email not on the list, a non-timetabler trying to switch, and the email in the audit log.
+
+- The sign-in email carries the code: `supabase/templates/magic_link.html`, set in `supabase/config.jsonc` for local Supabase. The cloud project needs the same template and an SMTP sender.
+
+Shown working on local Supabase, with two made-up `.test` accounts that were removed afterwards:
+- An email not on the list gets no code.
+- The teacher signs in with the emailed code and sees only their own screens, with no switcher.
+- The timetabler signs in as themselves, runs scenario 1 as the teacher, and resets the demo. The audit row records `owner@school.test`.
+
+Not done: no browser test covers the sign-in page. The e2e suite runs with sign-in off, and the API side is covered by `tests/test_sign_in.py`.
+
+Next: how Reset demo works on the server (its school copy lives only on the dev machine).

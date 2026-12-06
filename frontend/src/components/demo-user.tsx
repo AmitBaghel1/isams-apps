@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { type DemoUser, getDemoUsers, getMe, setDemoUser } from "@/lib/api";
+import { supabase } from "@/lib/supabase";
 
 const STORAGE_KEY = "demoUser";
 
@@ -49,6 +50,17 @@ export function DemoUserProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (supabase) {
+      // Live site: the API says who signed in. Only the timetabler may switch demo users.
+      getMe()
+        .then(async (own) => {
+          setMe(own);
+          // Each sign-in starts as yourself, not as the last demo user switched to.
+          if (own.role === "timetabler") setUsers(await getDemoUsers());
+        })
+        .catch(() => setMe(null));
+      return;
+    }
     // shortcut: loads users once; if the API was down at page load, reload the page to retry.
     getDemoUsers()
       .then((list) => {
@@ -65,6 +77,11 @@ export function DemoUserProvider({ children }: { children: React.ReactNode }) {
 
 export function RoleSwitcher() {
   const { users, me, choose } = useDemoUser();
+
+  if (supabase && users.length === 0) {
+    // Signed in, but not as the timetabler: no switching.
+    return <span className="text-xs text-muted-foreground">{me?.display_name}</span>;
+  }
 
   return (
     <div className="flex items-center gap-2">

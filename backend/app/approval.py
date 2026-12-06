@@ -339,12 +339,14 @@ def approve(
         )
         before, after = _audit(t.change)
         conn.execute(
-            "insert into audit_log (request_id, action, actor, before, after, override_reason)"
-            " values (%s, %s, %s, %s, %s, %s)",
+            "insert into audit_log"
+            " (request_id, action, actor, email, before, after, override_reason)"
+            " values (%s, %s, %s, %s, %s, %s, %s)",
             (
                 rid,
                 "override" if soft else "approve",
                 user.username,
+                user.email,
                 Jsonb(before | {"snapshot_version": state.version}),
                 Jsonb(after | {"snapshot_version": new_version}),
                 reason_text,
@@ -376,9 +378,15 @@ def reject(user: DemoUser, rid: str, reason: str) -> dict:
             (user.username, reason.strip(), rid),
         )
         conn.execute(
-            "insert into audit_log (request_id, action, actor, before, after)"
-            " values (%s, 'reject', %s, %s, %s)",
-            (rid, user.username, Jsonb({"status": status}), Jsonb({"status": "rejected"})),
+            "insert into audit_log (request_id, action, actor, email, before, after)"
+            " values (%s, 'reject', %s, %s, %s, %s)",
+            (
+                rid,
+                user.username,
+                user.email,
+                Jsonb({"status": status}),
+                Jsonb({"status": "rejected"}),
+            ),
         )
     return {"id": rid, "status": "rejected"}
 
@@ -429,9 +437,14 @@ def mark_applied(user: DemoUser, change_id: int) -> dict:
         if done:
             conn.execute("update change_requests set status = 'applied' where id = %s", (row[0],))
         conn.execute(
-            "insert into audit_log (request_id, action, actor, after)"
-            " values (%s, 'mark_applied', %s, %s)",
-            (row[0], user.username, Jsonb({"change_id": change_id, "request_applied": done})),
+            "insert into audit_log (request_id, action, actor, email, after)"
+            " values (%s, 'mark_applied', %s, %s, %s)",
+            (
+                row[0],
+                user.username,
+                user.email,
+                Jsonb({"change_id": change_id, "request_applied": done}),
+            ),
         )
     return {"id": change_id, "request_id": row[0], "request_applied": done}
 

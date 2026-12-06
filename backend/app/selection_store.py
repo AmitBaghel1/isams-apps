@@ -241,12 +241,14 @@ def approve_selection(cfg: Config, user: DemoUser, rid: str, reasons: dict[str, 
             (user.username, reason_text, Jsonb(report.model_dump()), rid),
         )
         conn.execute(
-            "insert into audit_log (request_id, action, actor, before, after, override_reason)"
-            " values (%s, %s, %s, %s, %s, %s)",
+            "insert into audit_log"
+            " (request_id, action, actor, email, before, after, override_reason)"
+            " values (%s, %s, %s, %s, %s, %s, %s)",
             (
                 rid,
                 "override" if soft else "approve",
                 user.username,
+                user.email,
                 Jsonb({"programme": before[0], "choices": before[1], "request_id": before[2]})
                 if before
                 else None,

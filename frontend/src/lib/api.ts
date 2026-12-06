@@ -1,5 +1,7 @@
 /** Calls to the FastAPI rules engine. The frontend never decides validity itself. */
 
+import { supabase } from "@/lib/supabase";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export type Health = {
@@ -22,6 +24,13 @@ export type DemoUser = {
 // The role switcher's choice, sent on every call. A demo mechanism, not real authentication.
 let demoUser: string | null = null;
 
+/** Who is calling: the role switcher's choice, plus the sign-in token on the live site. */
+async function addUser(headers: Headers): Promise<void> {
+  if (demoUser) headers.set("X-Demo-User", demoUser);
+  const session = supabase && (await supabase.auth.getSession()).data.session;
+  if (session) headers.set("Authorization", `Bearer ${session.access_token}`);
+}
+
 export function setDemoUser(username: string | null) {
   demoUser = username;
 }
@@ -38,7 +47,7 @@ export class ApiError extends Error {
 
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  if (demoUser) headers.set("X-Demo-User", demoUser);
+  await addUser(headers);
   if (init.body) headers.set("Content-Type", "application/json");
   const response = await fetch(`${API_URL}${path}`, { cache: "no-store", ...init, headers });
   if (!response.ok) {
@@ -422,7 +431,7 @@ export function markApplied(id: number): Promise<{ request_applied: boolean }> {
 /** The CSV carries the demo user's header, so it's fetched rather than linked. */
 export async function downloadChangesCsv(): Promise<Blob> {
   const headers = new Headers();
-  if (demoUser) headers.set("X-Demo-User", demoUser);
+  await addUser(headers);
   const response = await fetch(`${API_URL}/export/changes.csv`, { headers, cache: "no-store" });
   if (!response.ok) throw new ApiError(response.status, null);
   return response.blob();

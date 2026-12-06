@@ -80,6 +80,25 @@ The app runs at http://localhost:3000. The header badge reads **API ok · DB ok 
 
 Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). As the timetabler, the dashboard has a button for each of the nine scenarios and a **Reset demo** button. A scenario button sets the scenario up, switches to the right demo user and opens the screen, with a card saying what to click.
 
+## Sign-in (the live site only)
+
+Locally and in CI, the role switcher stands in for sign-in. On the live site, people sign in with an emailed code (Supabase Auth). Sign-in is on when these are set:
+
+- API: `SUPABASE_URL`.
+- Web app: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+
+To let someone in, do both of these in the cloud project:
+
+1. Add them in Supabase (Authentication → Users → Add user). The sign-in form never creates accounts.
+2. Map their email to a demo user: `insert into app_users (email, username) values ('name@school.example', 'timetabler');`. Use lower case.
+
+Only a signed-in timetabler sees the role switcher. The audit log records the signed-in email.
+
+For the code to arrive, the cloud project needs two things:
+
+- An SMTP sender (Authentication → SMTP Settings).
+- The code in the Magic link email template. Copy it from [supabase/templates/magic_link.html](supabase/templates/magic_link.html).
+
 ## The LLM (optional)
 
 Plain-English requests and the Explain button use Gemini. Put a paid-tier key in `backend/.env` (git ignores it):
