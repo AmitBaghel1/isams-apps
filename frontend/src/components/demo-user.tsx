@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState } from "react";
 
 import {
   Select,
@@ -92,4 +92,10 @@ export function RoleSwitcher() {
       </Select>
     </div>
   );
+}
+
+/** Remounts the screen when the demo user changes, so no screen keeps the last user's work. */
+export function PerUser({ children }: { children: React.ReactNode }) {
+  const { me } = useDemoUser();
+  return <Fragment key={me?.username ?? ""}>{children}</Fragment>;
 }

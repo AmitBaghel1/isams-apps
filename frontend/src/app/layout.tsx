@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { AppNav } from "@/components/app-nav";
-import { DemoUserProvider, RoleSwitcher } from "@/components/demo-user";
+import { DemoUserProvider, PerUser, RoleSwitcher } from "@/components/demo-user";
 import { HealthBadge } from "@/components/health-badge";
 import { ScenarioCard, ScenarioProvider } from "@/components/scenario";
 
@@ -52,7 +52,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </aside>
               <main id="main" className="min-w-0 flex-1 p-6">
                 <ScenarioCard />
-                {children}
+                <PerUser>{children}</PerUser>
               </main>
             </div>
           </ScenarioProvider>

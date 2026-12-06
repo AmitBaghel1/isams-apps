@@ -135,6 +135,18 @@ test("the role switcher changes who the app acts as", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Check\s.*together$/ })).toBeVisible();
 });
 
+// Bug found in the Day 14 rehearsal: a screen kept the last user's half-made change.
+test("switching the demo user starts each screen afresh", async ({ page }) => {
+  await openAs(page, "teacher01", "/requests");
+  await page
+    .getByRole("button", { name: /, A-(MON|TUE|WED|THU|FRI)-P\d, room / })
+    .first()
+    .click();
+  await expect(page.getByText(/^Lesson: /)).toBeVisible();
+  await pick(page, "Demo user", "Timetabler");
+  await expect(page.getByText("Click the lesson to change.")).toBeVisible();
+});
+
 test("a coordinator's approval queue loads without the timetabler's change list", async ({
   page,
 }) => {
