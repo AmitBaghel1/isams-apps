@@ -59,9 +59,11 @@ export function DescribeChange({ onChange }: { onChange: (c: TimetableChange) =>
       <Label htmlFor="rq-words">Describe it in words</Label>
       <textarea
         id="rq-words"
+        name="rq-words"
+        autoComplete="off"
         className="min-h-16 rounded-md border bg-transparent px-3 py-2 text-sm"
         maxLength={500}
-        placeholder="e.g. Move my Week B Monday P2 chemistry to a free lab"
+        placeholder="e.g. Move my Week B Monday P2 chemistry to a free lab…"
         value={text}
         onChange={(e) => setText(e.target.value)}
       />

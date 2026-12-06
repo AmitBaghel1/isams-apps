@@ -438,3 +438,26 @@ export type Explanation = { text: string; source: "llm" | "rules" };
 export function explainReport(report: Report): Promise<Explanation> {
   return post<Explanation>("/llm/explain", { report });
 }
+
+// ---------------------------------------------------------------- day 14: demo controls
+
+export type DemoScenario = {
+  n: number;
+  title: string;
+  user: string; // the demo user to act as
+  screen: string; // screen slug to open
+  steps: string[];
+  expect: string;
+  requests: string[]; // requests the button submitted (scenario 9)
+  student: string | null; // scenario 8's student
+};
+
+/** Timetabler only: reload the demo school, clear requests, snapshot back to 1. */
+export function resetDemo(): Promise<{ school: string; snapshot_version: number }> {
+  return post("/demo/reset", {});
+}
+
+/** Timetabler only: set up scenario n and say who to act as and what to click. */
+export function runScenario(n: number): Promise<DemoScenario> {
+  return post(`/demo/scenario/${n}`, {});
+}

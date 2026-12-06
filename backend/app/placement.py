@@ -44,8 +44,16 @@ def required_courses(state: State, cfg: Config, request: SelectionRequest) -> se
     names = {c.name for c in prog.components if not c.options}
     if request.eal and prog.eal:
         names = (names - set(prog.eal.replaces)) | {"EAL"}
+    # Owner, 6 Dec 2026: an unexamined core course with no sets anywhere (the real school's
+    # IB PE and study periods) isn't timetabled; its periods are free.
+    untimetabled = {c.name for c in prog.components if not c.options and not c.examined}
     mine = (c for c in state.courses.values() if request.programme in c.programme_codes)
-    return {c.code for c in mine if c.name in names} | set(request.chosen_codes()) | {"REG"}
+    fixed = {
+        c.code
+        for c in mine
+        if c.name in names and (c.name not in untimetabled or state.sets_of_course(c.code))
+    }
+    return fixed | set(request.chosen_codes()) | {"REG"}
 
 
 def _units(state: State, grade: int, required: set[str], dropped: set[str]) -> list[list[tuple]]:

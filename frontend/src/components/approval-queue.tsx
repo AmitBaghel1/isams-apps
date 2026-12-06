@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useDemoUser } from "@/components/demo-user";
 import { ExplainReport } from "@/components/llm-assist";
 import { SEVERITY_STYLE } from "@/components/selection-screen";
+import { Loading } from "@/components/load-state";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -75,6 +76,7 @@ export function ApprovalQueue() {
   const [type, setType] = useState("all");
   const [status, setStatus] = useState("submitted");
   const [items, setItems] = useState<QueueItem[]>([]);
+  const [loaded, setLoaded] = useState(false); // the first load, for the loading state
   const [open, setOpen] = useState<string | null>(null);
   const [ticked, setTicked] = useState<string[]>([]);
   const [batch, setBatch] = useState<BatchResult | null>(null);
@@ -103,6 +105,7 @@ export function ApprovalQueue() {
         if (!live) return;
         setItems(queue);
         setChanges(list);
+        setLoaded(true);
       })
       .catch((e: unknown) => live && setNotice({ kind: "error", text: errorText(e) }));
     return () => {
@@ -183,7 +186,9 @@ export function ApprovalQueue() {
                 </Button>
               )}
             </div>
-            {items.length === 0 ? (
+            {!loaded ? (
+              <Loading what="requests" />
+            ) : items.length === 0 ? (
               <p className="text-sm text-muted-foreground">No requests match.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -519,11 +524,14 @@ function BatchCard({ batch }: { batch: BatchResult }) {
   );
 }
 
+const unit = (u: string) => new Intl.NumberFormat("en-GB", { style: "unit", unit: u });
+const [MINUTES, HOURS, DAYS] = ["minute", "hour", "day"].map(unit);
+
 function age(iso: string) {
   const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (minutes < 60) return `${minutes} min`;
-  if (minutes < 60 * 24) return `${Math.round(minutes / 60)} h`;
-  return `${Math.round(minutes / (60 * 24))} d`;
+  if (minutes < 60) return MINUTES.format(minutes);
+  if (minutes < 60 * 24) return HOURS.format(Math.round(minutes / 60));
+  return DAYS.format(Math.round(minutes / (60 * 24)));
 }
 
 function errorText(e: unknown) {

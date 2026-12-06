@@ -18,6 +18,7 @@ Run inside the API container (report only, then load):
 """
 
 import csv
+import json
 import random
 import re
 import sys
@@ -267,7 +268,14 @@ ROOM_TYPE = {
     "Computer Science": "ICT",
     "Physical Education": "Gym",
 }
+# Lessons the export lists without a room (mostly PE outdoors, some registration groups).
+NO_ROOM = "NOROOM"
 MIN_ROOM_CAPACITY = 28  # ASSUMPTION: the export has no capacities
+# Day 14 demo scenarios on the real school (app/demo.py). teacher01-03 teach scenarios 1-3;
+# scenario 8's set is made exactly full, as the synthetic school does with its own.
+SCENARIO_LESSONS = [("09ChemU", "A-WED-P5"), ("11HEconR", "A-MON-P1"), ("07L1GerP", "A-FRI-P2")]
+SCENARIO_FULL_SET = "10FLChiQ"
+SCHOOL_COPY = "realistic_school.json"  # what the demo reset reloads
 DAY = re.compile(r"D(\d+)$")
 ROOM_BLOCK = re.compile(r"B\d|SH|L|\d")
 
@@ -302,6 +310,8 @@ def read_timetable(rows: list[tuple]) -> Timetable:
             else:
                 continue
             parts = [p.strip() for p in str(cell or "").split("\n") if p.strip()]
+            if len(parts) == 1 and SET_CODE.match(parts[0]):
+                parts.append(NO_ROOM)
             pairs = [
                 (a, b) for a, b in zip(parts[0::2], parts[1::2], strict=False) if SET_CODE.match(a)
             ]
@@ -413,8 +423,15 @@ def school_tables(class_list: Path, timetable_rows: list[tuple], cfg: Config):
     load = Counter(t for t, _ in lessons.values())
 
     picked: dict[str, str] = {}
+    for key in SCENARIO_LESSONS:
+        if key in lessons:
+            t = lessons[key][0]
+            picked.setdefault(t, department[t])
+    scenario_teachers = len(picked)
     for t in sorted(load, key=lambda t: (-load[t], t)):
-        if department[t] not in picked.values() and len(picked) < 5:
+        if t not in picked and department[t] not in list(picked.values())[scenario_teachers:]:
+            if len(picked) == 5:
+                break
             picked[t] = department[t]
     links = {f"teacher{n:02d}": (t, f"{t} ({d})") for n, (t, d) in enumerate(picked.items(), 1)}
 
@@ -440,7 +457,9 @@ def school_tables(class_list: Path, timetable_rows: list[tuple], cfg: Config):
                     None,
                     s.teacher,
                     rooms_of[s.code].most_common(1)[0][0] if rooms_of[s.code] else None,
-                    cap := max(size[s.code], MIN_ROOM_CAPACITY),
+                    cap := size[s.code]
+                    if s.code == SCENARIO_FULL_SET
+                    else max(size[s.code], MIN_ROOM_CAPACITY),
                     min(8, cap),
                 )
                 for s in sets.values()
@@ -515,7 +534,9 @@ def main() -> None:
         print(f"{key}: {value}")
     if "--load" in sys.argv:
         load_tables(tables_, links)
-        print("Loaded. Snapshot reset to v1.")
+        copy = PRIVATE_DIR / SCHOOL_COPY
+        copy.write_text(json.dumps({"tables": tables_, "links": links}), encoding="utf-8")
+        print(f"Loaded. Snapshot reset to v1. Reset copy: data/private/{SCHOOL_COPY}")
 
 
 if __name__ == "__main__":

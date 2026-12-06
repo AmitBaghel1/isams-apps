@@ -16,10 +16,14 @@ const STORAGE_KEY = "demoUser";
 type DemoUserState = {
   users: DemoUser[];
   me: DemoUser | null;
-  choose: (username: string) => void;
+  choose: (username: string) => Promise<void>;
 };
 
-const DemoUserContext = createContext<DemoUserState>({ users: [], me: null, choose: () => {} });
+const DemoUserContext = createContext<DemoUserState>({
+  users: [],
+  me: null,
+  choose: async () => {},
+});
 
 export function useDemoUser() {
   return useContext(DemoUserContext);

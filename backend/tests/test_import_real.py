@@ -9,6 +9,7 @@ from app.config import load_config
 from app.settings import settings
 from seed.generate import build_courses
 from seed.import_real import (
+    NO_ROOM,
     NotPrivate,
     build_from_class_list,
     private_file,
@@ -119,6 +120,9 @@ TIMETABLE = [
     ("Teacher Timetable: III",),
     HEAD,
     day("D6", L1="11HHistP\n1C2"),
+    ("Teacher Timetable: GGG",),
+    HEAD,
+    day("D3", L4="09PEMG1"),  # PE outdoors: the export gives no room
 ]
 
 
@@ -135,7 +139,8 @@ def test_timetable_cells_become_lessons_and_duties_are_skipped():
     assert ("III", "B-MON-P1", "11HHistP", "1C2") in tt.lessons
     assert tt.joint == {("11HHistP", "11SHistQ")}
     assert not +tt.skipped  # the canteen duty sits in a break column
-    assert len(tt.lessons) == 7
+    assert ("GGG", "A-WED-P4", "09PEMG1", NO_ROOM) in tt.lessons  # bug fix, 6 Dec 2026
+    assert len(tt.lessons) == 8
 
 
 def test_realistic_school_uses_real_lessons_rooms_and_teachers(tmp_path):

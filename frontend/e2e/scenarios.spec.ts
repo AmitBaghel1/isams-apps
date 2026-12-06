@@ -143,3 +143,42 @@ test("a coordinator's approval queue loads without the timetabler's change list"
   await expect(page.getByText("Change list for iSAMS")).toHaveCount(0);
   await expect(page.getByRole("alert").filter({ hasText: /can't|error/i })).toHaveCount(0);
 });
+
+// Day 14: the dashboard's reset and scenario buttons. Last, as the reset reloads the school.
+async function resetDemo(page: Page) {
+  await page.getByRole("button", { name: "Reset demo" }).click();
+  await page.getByRole("button", { name: "Yes, reset" }).click();
+  // Synthetic in CI; locally, the realistic school when its copy exists.
+  await expect(
+    page.getByText(/Reset done: the (synthetic|realistic) school, snapshot 1\./),
+  ).toBeVisible({
+    timeout: 60_000,
+  });
+}
+
+test("reset clears requests, and scenario buttons open the right screen with what to click", async ({
+  page,
+}) => {
+  test.setTimeout(180_000); // two reloads of the school
+  await openAs(page, "timetabler", "/");
+  await resetDemo(page);
+  await expect(page.getByText("Open requests").locator("..")).toContainText("0");
+
+  await page.getByRole("button", { name: "Room already booked" }).click();
+  await expect(page).toHaveURL(/\/requests$/);
+  const card = page.getByRole("region", { name: "Demo scenario" });
+  await expect(card).toContainText("Scenario 1");
+  await expect(card).toContainText("Expect: Red: ROOM_FREE");
+  await expect(page.getByRole("combobox", { name: "Demo user" })).not.toHaveText(/Timetabler/);
+
+  await card.getByRole("button", { name: "Back to the dashboard" }).click();
+  await page.getByRole("button", { name: "Two requests, one room" }).click();
+  await expect(page).toHaveURL(/\/approvals$/);
+  await expect(card).toContainText("Scenario 9");
+  // The reset restarted the IDs, so the button's two requests are R0001 and R0002.
+  await expect(page.getByRole("row", { name: /R0001/ })).toBeVisible();
+  await expect(page.getByRole("row", { name: /R0002/ })).toBeVisible();
+
+  await card.getByRole("button", { name: "Back to the dashboard" }).click();
+  await resetDemo(page);
+});

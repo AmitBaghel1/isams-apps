@@ -1435,21 +1435,26 @@ CLEAR_ORDER = [
 ]
 
 
-def load(school: School) -> None:
+def load(school: School, keep_audit: bool = False) -> None:
     names = {t.code: t for t in school.teachers}
     links = {
         user: (code, f"{names[code].name} ({names[code].department})")
         for user, code in school.demo_links.items()
     }
-    load_tables(tables(school), links)
+    load_tables(tables(school), links, keep_audit)
 
 
-def load_tables(rows: dict[str, tuple[list[str], list[tuple]]], links: dict) -> None:
+def load_tables(
+    rows: dict[str, tuple[list[str], list[tuple]]], links: dict, keep_audit: bool = False
+) -> None:
     """Replace the whole demo school in one transaction; on any error nothing changes.
-    links: demo username -> (teacher code, display name)."""
+    links: demo username -> (teacher code, display name). The demo reset keeps the audit log
+    (its request links become null)."""
     with connect() as conn:
         conn.execute("set local statement_timeout = 0")
         for table in CLEAR_ORDER:
+            if keep_audit and table == "audit_log":
+                continue
             conn.execute(sql.SQL("delete from {}").format(sql.Identifier(table)))
         conn.execute("alter sequence change_request_seq restart")
         with conn.cursor() as cur:

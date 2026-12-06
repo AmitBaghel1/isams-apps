@@ -21,5 +21,6 @@ services:
       # Protected curriculum files, read-only; settings.config_dir resolves to /config here.
       # Restart the API after editing them: --reload watches /app only.
       - ./config:/config:ro
-      # Real exports for seed.import_real, read-only. Git ignores data/private/.
-      - ./data/private:/data/private:ro
+      # Real exports for seed.import_real, which also writes the demo reset's copy of the
+      # realistic school here. Git ignores data/private/.
+      - ./data/private:/data/private

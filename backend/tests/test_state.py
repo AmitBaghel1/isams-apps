@@ -30,3 +30,14 @@ def test_sets_of_course():
     s = state()
     assert [x.code for x in s.sets_of_course("IG-ECO")] == ["IG-ECO-1"]
     assert s.sets_of_course("IG-GEO") == []
+
+
+def test_a_reload_at_the_same_version_is_seen(db_status):
+    """Bug, 6 Dec 2026: a reset reloads the school at version 1 again; the cache must notice."""
+    from app.db import connect
+    from app.state import get_state
+
+    before = get_state()
+    with connect() as conn:
+        conn.execute("update snapshot set updated_at = now() where id = 1")
+    assert get_state() is not before

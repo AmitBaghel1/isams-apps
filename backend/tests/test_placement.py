@@ -1,6 +1,7 @@
 """Day 9: placement for new students and Find sets for approved selections (seeded DB)."""
 
 import time
+from dataclasses import replace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -169,3 +170,18 @@ def test_find_sets_moves_only_the_changed_course(cleanup):
     cleanup.append(move["id"])
     assert (move["from_set"], move["to_set"]) == (old, joining[0])
     assert move["report"]["status"] in ("pass", "warn")
+
+
+def test_unexamined_core_courses_with_no_sets_are_untimetabled(db_status):
+    """Owner, 6 Dec 2026: the real timetable has no IB PE or study sets; those periods are
+    free, so placement doesn't need a set for them. Examined courses still always do."""
+    state = get_state()
+    request = SelectionRequest.model_validate(
+        {"student": KOREAN, "programme": "IBDP", "choices": {"Subjects": IB}}
+    )
+    assert {"IB-PE", "IB-STU", "IB-TOK"} <= required_courses(state, CFG, request)
+    gone = ("IB-PE", "IB-STU", "IB-ECO-HL")
+    without = replace(state, sets={k: s for k, s in state.sets.items() if s.course not in gone})
+    required = required_courses(without, CFG, request)
+    assert not {"IB-PE", "IB-STU"} & required
+    assert {"IB-TOK", "IB-ECO-HL"} <= required  # TOK has sets; Economics is examined

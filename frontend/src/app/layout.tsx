@@ -4,6 +4,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AppNav } from "@/components/app-nav";
 import { DemoUserProvider, RoleSwitcher } from "@/components/demo-user";
 import { HealthBadge } from "@/components/health-badge";
+import { ScenarioCard, ScenarioProvider } from "@/components/scenario";
 
 import "./globals.css";
 
@@ -28,30 +29,33 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <DemoUserProvider>
-          <a
-            href="#main"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
-          >
-            Skip to content
-          </a>
-          <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
-            <div className="flex items-baseline gap-3">
-              <span className="font-semibold">Timetable Change Checker</span>
-              <span className="text-xs text-muted-foreground">Demo data only</span>
+          <ScenarioProvider>
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:rounded-md focus:bg-background focus:px-3 focus:py-2"
+            >
+              Skip to content
+            </a>
+            <header className="flex items-center justify-between gap-4 border-b px-6 py-3">
+              <div className="flex items-baseline gap-3">
+                <span className="font-semibold">Timetable Change Checker</span>
+                <span className="text-xs text-muted-foreground">Demo data only</span>
+              </div>
+              <div className="flex items-center gap-4">
+                <RoleSwitcher />
+                <HealthBadge />
+              </div>
+            </header>
+            <div className="flex flex-1">
+              <aside className="w-56 shrink-0 border-r p-3">
+                <AppNav />
+              </aside>
+              <main id="main" className="min-w-0 flex-1 p-6">
+                <ScenarioCard />
+                {children}
+              </main>
             </div>
-            <div className="flex items-center gap-4">
-              <RoleSwitcher />
-              <HealthBadge />
-            </div>
-          </header>
-          <div className="flex flex-1">
-            <aside className="w-56 shrink-0 border-r p-3">
-              <AppNav />
-            </aside>
-            <main id="main" className="min-w-0 flex-1 p-6">
-              {children}
-            </main>
-          </div>
+          </ScenarioProvider>
         </DemoUserProvider>
       </body>
     </html>

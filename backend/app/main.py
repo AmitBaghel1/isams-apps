@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
-from app import approval
+from app import approval, demo
 from app.approval import StaleSnapshot
 from app.auth import DemoUser, OutOfScope, UnknownUser, current_user, list_demo_users
 from app.config import Programme, load_config
@@ -424,6 +424,21 @@ def _timetabler_only(user: DemoUser) -> None:
     # The change list holds every grade's student moves.
     if user.role != "timetabler":
         raise OutOfScope(f"{user.username} can't read the change list")
+
+
+# ---------------------------------------------------------------- demo controls (day 14)
+
+
+@app.post("/demo/reset")
+def demo_reset(user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Reload the demo school, clear every request and reset the snapshot to v1."""
+    return demo.reset(user)
+
+
+@app.post("/demo/scenario/{n}")
+def demo_scenario(n: int, user: Annotated[DemoUser, Depends(current_user)]) -> dict:
+    """Set up demo scenario n and say who to act as, which screen to open and what to do."""
+    return demo.scenario(CONFIG, user, n)
 
 
 @app.get("/changes")

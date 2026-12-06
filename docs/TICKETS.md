@@ -633,3 +633,23 @@ On screen:
 **Acceptance:**
 - All 9 scenarios pass from a fresh reset, both on screen and in `test_scenarios.py`.
 - One full rehearsal of the demo script runs without errors.
+
+**Status (6 Dec 2026): built, awaiting review and your rehearsal.** Decisions approved by the owner:
+1. A scenario button switches the demo user, opens the screen and shows a "what to click" card.
+2. Reset and the scenario buttons are timetabler-only.
+3. The LLM is off during the demo: `GEMINI_API_KEY` is commented out in `backend/.env`.
+4. The demo runs on the realistic school. `seed.import_real --load` writes the copy that Reset demo reloads (`data/private/realistic_school.json`). Without it, the reset loads the synthetic school, as in CI.
+5. IB PE and study periods are untimetabled (6 Dec 2026). Placement leaves out unexamined core courses that have no sets. The IB core block itself (TOK 4, PE 2, study 5) is still an open assumption in [BEHAVIOUR.md §6](BEHAVIOUR.md).
+
+What was built:
+- `app/demo.py` with `POST /demo/reset` and `POST /demo/scenario/{n}`. The reset keeps the audit log and adds a `reset` row.
+- The dashboard: snapshot version, open requests by status, recent approvals, a seat summary, the scenario buttons and Reset demo.
+- Shared loading and error states, now also on the seat board, the approval queue and the selection form.
+- The web-design-guidelines review. Fixed: the Describe-it-in-words box gained a name and autocomplete, the request age uses `Intl.NumberFormat`, and some copy was corrected. Not changed: Title Case (the app uses sentence case throughout) and syncing filters to the URL (out of scope).
+- `docs/DEMO_SCRIPT.md`.
+
+Bugs fixed on the way, each with a failing test first:
+- The TTS import dropped set-only cells, such as PE with no room. They now get the `NOROOM` placeholder.
+- The state cache missed a reload that left the version unchanged. It is now keyed on version and load time.
+
+On the realistic school, scenario 3 now uses the German swap 07L1GerP ↔ 08FLGermP. The Japanese sets chosen earlier are taught together, so swapping them is correctly red (`LESSON_COUNT_KEPT`).

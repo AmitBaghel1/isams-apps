@@ -58,6 +58,8 @@ docker compose run --rm api uv run --no-sync --with openpyxl python -m seed.impo
 
 The tests expect the synthetic school, so run `seed.generate` before the checks, and load the realistic school again afterwards.
 
+`--load` also writes `data/private/realistic_school.json`, the copy that the dashboard's **Reset demo** button reloads. Without that copy, Reset demo loads the synthetic school.
+
 ### 3. Start the API
 
 ```powershell
@@ -74,6 +76,10 @@ cd frontend; npm install; npm run dev
 
 The app runs at http://localhost:3000. The header badge reads **API ok · DB ok · v1** when the API and the database are both up.
 
+## Running the demo
+
+Follow [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md). As the timetabler, the dashboard has a button for each of the nine scenarios and a **Reset demo** button. A scenario button sets the scenario up, switches to the right demo user and opens the screen, with a card saying what to click.
+
 ## The LLM (optional)
 
 Plain-English requests and the Explain button use Gemini. Put a paid-tier key in `backend/.env` (git ignores it):
@@ -82,7 +88,7 @@ Plain-English requests and the Explain button use Gemini. Put a paid-tier key in
 GEMINI_API_KEY=your-key
 ```
 
-Then restart the API (`docker compose restart api`). Without a key, the app works as before and the LLM controls stay hidden. The tests never call Gemini. The 20 evals do, so they run only on demand:
+Then restart the API (`docker compose restart api`). The key is commented out for the demo (decision 3, Day 14). Without a key, the app works as before and the LLM controls stay hidden. The tests never call Gemini. The 20 evals do, so they run only on demand:
 
 ```powershell
 docker compose run --rm api uv run --no-sync python -m tests.llm_evals.run

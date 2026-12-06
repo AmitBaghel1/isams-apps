@@ -262,15 +262,16 @@ def load_state() -> State:
     )
 
 
-_cache: dict[int, State] = {}
+_cache: dict[tuple, State] = {}
 
 
 def get_state() -> State:
-    """The current snapshot, loaded once per snapshot version."""
+    """The current snapshot, loaded once per snapshot. A reload or demo reset puts the
+    version back to 1, so updated_at is part of the key."""
     with connect() as conn:
-        row = conn.execute("select version from snapshot where id = 1").fetchone()
-    version = row[0] if row else 0
-    if version not in _cache:
+        row = conn.execute("select version, updated_at from snapshot where id = 1").fetchone()
+    key = tuple(row) if row else (0, None)
+    if key not in _cache:
         _cache.clear()
-        _cache[version] = load_state()
-    return _cache[version]
+        _cache[key] = load_state()
+    return _cache[key]

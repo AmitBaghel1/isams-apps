@@ -146,7 +146,12 @@ export function SelectionScreen({
   useEffect(() => {
     if (!programme) return;
     let live = true;
-    getSelectionOptions(programme).then((o) => live && setOptions(o));
+    getSelectionOptions(programme)
+      .then((o) => live && setOptions(o))
+      .catch(
+        (e: unknown) =>
+          live && setNotice({ kind: "error", text: e instanceof Error ? e.message : String(e) }),
+      );
     return () => {
       live = false;
     };
