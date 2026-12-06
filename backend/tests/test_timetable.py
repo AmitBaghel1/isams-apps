@@ -295,3 +295,22 @@ def test_the_room_picker_leaves_out_the_no_room_placeholder():
     state = State(1, {}, {}, {}, frozenset(), ())
     codes = [r["code"] for r in options(replace(state, rooms=rooms))["rooms"]]
     assert codes == ["L1"]
+
+
+def test_two_roomless_lessons_at_one_period_are_not_a_room_clash(state):
+    """Rehearsal, 6 Dec 2026: moving a roomless PE lesson onto another roomless lesson's
+    period reported 'NOROOM is booked'. NOROOM isn't a room, so it can't be double-booked."""
+    from dataclasses import replace
+
+    from app.state import Room
+    from app.timetable import NO_ROOM
+
+    mine = state.lesson("7GEO-2", "A-TUE-P3")
+    theirs = next(x for x in state.lessons_at("A-TUE-P5") if x.room == mine.room)
+    roomless = {mine: replace(mine, room=NO_ROOM), theirs: replace(theirs, room=NO_ROOM)}
+    state = replace(
+        state,
+        lessons=tuple(roomless.get(x, x) for x in state.lessons),
+        rooms={**state.rooms, NO_ROOM: Room(NO_ROOM, "", 28, "General")},
+    )
+    assert "ROOM_FREE" not in rules(state, move("7GEO-2", "A-TUE-P3", "A-TUE-P5"))

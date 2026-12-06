@@ -14,6 +14,8 @@ from app.db import connect
 # Decision of 3 Dec 2026: IB study periods are free time, so a student in study can take a
 # lesson then. Student clash checks (moves, placement, STUDENTS_FREE) skip these courses.
 FREE_TIME = frozenset({"IB-STU"})
+# The importer puts lessons that have no room (e.g. PE outdoors) in this placeholder room.
+NO_ROOM = "NOROOM"
 
 
 class UnknownRecord(Exception):

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from app.config import Config
 from app.rules.base import Finding, rule
-from app.state import FREE_TIME, Lesson, State
+from app.state import FREE_TIME, NO_ROOM, Lesson, State
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,8 @@ def _once(pairs, key):
 def room_free(t: Trial) -> list[Finding]:
     found = []
     for _, new in _once(t.moved, lambda x: (x.room, x.period)):
+        if new.room == NO_ROOM:
+            continue  # not a real room: any number of roomless lessons can share it
         mine = _class(t.after, new.set_code)
         others = sorted(
             {

@@ -18,7 +18,7 @@ from app.engine import run
 from app.moves import lesson_rows
 from app.rules.base import Report, Suggestion
 from app.rules.timetable import Edit, Trial
-from app.state import Change, Lesson, State, UnknownRecord
+from app.state import NO_ROOM, Change, Lesson, State, UnknownRecord
 
 MAX_SUGGESTIONS = 3
 
@@ -261,10 +261,6 @@ def view(
     else:
         raise UnknownRecord(f"Unknown timetable kind: {kind}")
     return {"kind": kind, "id": key, "lessons": lesson_rows(state, chosen, pending)}
-
-
-# The importer puts lessons that have no room (e.g. PE outdoors) in this placeholder room.
-NO_ROOM = "NOROOM"
 
 
 def options(state: State) -> dict:

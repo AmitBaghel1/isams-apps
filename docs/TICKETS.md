@@ -662,4 +662,4 @@ Script and card changes (owner approved the recommendation):
 - Scenario 5 can't be entered as first written: with Group 2 empty the form fits only 5 subjects. It now uses an International student with 5 subjects, so `LANG_MTL_SCPR` no longer appears. `IB_GROUPS_1_TO_5` still shows, along with 3 reds that follow from having 5 subjects.
 - The cards use the screens' own labels. Scenario 2 says how many students clash, as the screen does. Scenario 8 points to 10FLChiR, because 10FLChiS has no students.
 
-Not fixed (follow-up): `ROOM_FREE` treats the NOROOM placeholder as a real room, so moving one roomless lesson onto another's period would report a false room clash.
+Fixed after the rehearsal: `ROOM_FREE` treated the NOROOM placeholder as a real room, so moving one roomless lesson onto another's period reported a false room clash. It now skips NOROOM.
