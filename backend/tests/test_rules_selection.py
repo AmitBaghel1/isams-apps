@@ -137,7 +137,11 @@ def test_eal_replaces():
     assert report.status == "pass"  # EAL (7) in place of English (7)
     request = fc("FC-ART") | {"choices": fc("FC-ART")["choices"] | {"EAL": True}}
     _, found = check(**request)
-    assert found["EAL_REPLACES"].severity == "hard"  # FC has no EAL
+    assert "EAL_REPLACES" not in found  # FC has EAL since 6 Dec 2026 (real set 10FCEA)
+    ib = fc("FC-ART") | {"programme": "IBDP", "choices": {"Subjects": [], "EAL": True}}
+    ib["student"] = ib["student"].model_copy(update={"grade": 11})
+    _, found = check(**ib)
+    assert found["EAL_REPLACES"].severity == "hard"  # IBDP has no EAL
 
 
 def test_existing_student_is_read_from_the_state():

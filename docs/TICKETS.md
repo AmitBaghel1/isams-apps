@@ -234,12 +234,13 @@ How the built school differs from the plan:
   - A room's capacity is the most students it holds at once, and at least 28.
   - Teachers get the default load limits, and their department is the one they teach most.
 - **The load:** 1,409 students (235 Grade 7), 877 sets, 4,674 lessons, 14,478 enrolments, 150 teachers, 97 rooms and 24 joint pairs. The class list repeats a set once per timetable block, so repeated cells count once.
-- **Still unmapped (needs your decision; the curriculum config is protected):** these sets stay on a placeholder course, "Not in the curriculum", so their rooms, teachers and students stay busy:
-  - 20 IB English Language & Literature SL sets (the curriculum only has HL);
-  - Japanese ab initio;
-  - IB German SL;
-  - Grade 7 German L1, and Indonesian L1 and Vietnamese L1 (G7/G10);
-  - the Foundation Course EAL set.
+- **Config added for the real sets (approved 6 Dec 2026):**
+  - IB English Language & Literature now also runs at SL;
+  - new IB courses: Japanese ab initio, and German B SL (German B is a guess from the code "SGerm");
+  - new language tiers: Indonesian/Malay L1, German L1 and Vietnamese L1;
+  - Foundation Course EAL (8 lessons), an ASSUMPTION that it replaces English, as in IGCSE.
+
+  Every real set now has a curriculum course. The synthetic school keeps the choices its scenarios were built on, so these courses get no synthetic students.
 - **Dropped:**
   - 4 Grade 9 registration groups with no teacher and no lessons in either export;
   - 307 mirrored Grade 7 enrolments whose set has no real Grade 7 equivalent.

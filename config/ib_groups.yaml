@@ -22,7 +22,7 @@ courses:
   # the prospectus layout doesn't show it.
   - { name: English Literature, groups: [1], levels: [HL, SL], language: English }
   - { name: Indonesian Literature, groups: [1], levels: [HL, SL], language: Indonesian }
-  - { name: English Language & Literature, groups: [1], levels: [HL], language: English }
+  - { name: English Language & Literature, groups: [1], levels: [HL, SL], language: English }
   - { name: Chinese Language & Literature, groups: [1], levels: [HL, SL], language: Chinese }
   - { name: Japanese Language & Literature, groups: [1], levels: [SL], language: Japanese }
   - { name: Home Language Language & Literature, groups: [1], levels: [HL, SL], language: Home Language }
@@ -51,6 +51,9 @@ courses:
   - { name: Indonesian ab initio, groups: [2], levels: [SL], language: Indonesian, ab_initio: true }
   - { name: Mandarin ab initio, groups: [2], levels: [SL], language: Chinese, ab_initio: true }
   - { name: Spanish ab initio, groups: [2], levels: [SL], language: Spanish, ab_initio: true }
+  # Found in the real timetable (5 Dec 2026); level/type UNCONFIRMED for German.
+  - { name: Japanese ab initio, groups: [2], levels: [SL], language: Japanese, ab_initio: true }
+  - { name: German B, groups: [2], levels: [SL], language: German }
 
   # Group 3
   - { name: Geography, groups: [3], levels: [HL, SL] }

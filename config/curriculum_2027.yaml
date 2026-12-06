@@ -109,6 +109,8 @@ programmes:
       - { name: Wellbeing / Religious Education, lessons: 2 }
       - { name: Physical Education, lessons: 2 }
       - { name: Computer Science, lessons: 2 }
+    # Found in the real timetable (10FCEA, 8 lessons). ASSUMPTION: EAL replaces English, as in IGCSE.
+    eal: { replaces: [English (Literature and Language)], lessons: 8 }
     # Singapore Citizens and PRs must sit an Additional Language exam (rule FC_SCPR_LANG_EXAM).
 
   IBDP:

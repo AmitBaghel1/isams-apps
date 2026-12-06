@@ -119,6 +119,8 @@ ABBR = {
     "Indonesian ab initio": "INDAI",
     "Mandarin ab initio": "MANAI",
     "Spanish ab initio": "SPAAI",
+    "Japanese ab initio": "JPNAI",
+    "German B": "GERB",
     "Business & Management": "BM",
     "Psychology": "PSY",
     "Environmental Systems & Societies": "ESS",
@@ -140,8 +142,20 @@ LANG3 = {
     "German": "GER",
     "Japanese": "JPN",
     "Korean": "KOR",
+    "Vietnamese": "VIE",
 }
-CROSS_BLOCK = {"French", "German", "Japanese", "Korean"}  # H sets draw from both G7-8 blocks
+CROSS_BLOCK = {
+    "French",
+    "German",
+    "Japanese",
+    "Korean",
+    "Vietnamese",
+}  # H sets draw from both G7-8 blocks
+# Courses added for the real school on 5 Dec 2026 exist here too but get no synthetic students:
+# the synthetic school keeps the choices its scenarios were built on.
+SYNTHETIC_TIERS = {"German": ["FL"], "Indonesian/Malay": ["L2"]}
+NOT_SYNTHETIC = {"Vietnamese"}
+SYNTHETIC_IB_LEVELS = {"English Language & Literature": ["HL"]}
 
 DEPARTMENT = {
     "ENG": "English",
@@ -200,14 +214,17 @@ DEPARTMENT = {
     "FREB": "French",
     "FRELL": "French",
     "GER": "German",
+    "GERB": "German",
     "JPN": "Japanese",
     "JPNLL": "Japanese",
     "JPNB": "Japanese",
     "JPNLIT": "Japanese",
+    "JPNAI": "Japanese",
     "KOR": "Korean",
     "KORLL": "Korean",
     "KORB": "Korean",
     "VIELIT": "Vietnamese",
+    "VIE": "Vietnamese",
     "HOMELL": "Home Languages",
     "HOMEB": "Home Languages",
     "EAL": "EAL",
@@ -456,6 +473,7 @@ def build_courses(cfg: Config) -> dict[str, Course]:
     for prefix, programmes, key in (
         ("G78", ["G78"], "G78"),
         ("IG", ["IGCSE_A", "IGCSE_B"], "IGCSE_A"),
+        ("FC", ["FC"], "FC"),
     ):
         eal = prog[key].eal
         assert eal, f"{key}: EAL is configured (D2/D3)"
@@ -574,7 +592,11 @@ def language_profile(rng: random.Random, cfg: Config) -> tuple[str, str, str]:
 
 def school_language(s: Student, rng: random.Random, cfg: Config) -> tuple[str, str]:
     """The language slot of G7-10: (language, tier), from what languages.offered allows."""
-    offered = cfg.languages.offered
+    offered = {
+        lang: SYNTHETIC_TIERS.get(lang, tiers)
+        for lang, tiers in cfg.languages.offered.items()
+        if lang not in NOT_SYNTHETIC
+    }
     hl = s.home_language or "English"
     if hl == "Chinese":
         tier = rng.choices(["L1", "L2", "FL"], weights=[25, 60, 15])[0]
@@ -654,6 +676,9 @@ def ib_picks(s: Student, rng: random.Random, cfg: Config) -> None:
     """Six subjects, one per block; one HL from each HL pair (3 HL + 3 SL)."""
     info = {c.name: c for c in cfg.ib.courses}
 
+    def levels_of(name: str) -> list:
+        return SYNTHETIC_IB_LEVELS.get(name, info[name].levels)
+
     def pick(menu: dict[str, int], exclude: frozenset[str] | set[str] = frozenset()) -> str:
         names = [n for n in menu if n not in exclude]
         return rng.choices(names, weights=[menu[n] for n in names])[0]
@@ -686,14 +711,14 @@ def ib_picks(s: Student, rng: random.Random, cfg: Config) -> None:
         # One HL per pair, where the course offers HL; weights follow the real HL pattern.
         levels = {}
         for first, second in HL_PAIRS.values():
-            can = [b for b in (first, second) if "HL" in info[blocks[b]].levels]
+            can = [b for b in (first, second) if "HL" in levels_of(blocks[b])]
             if not can:
                 break
             weight = {"B1": 15, "B3": 85, "B2": 15, "B4": 85, "B5": 45, "B6": 55}
             chosen = rng.choices(can, weights=[weight[b] for b in can])[0]
             for b in (first, second):
                 levels[b] = "HL" if b == chosen else "SL"
-        if len(levels) == 6 and all(lvl in info[blocks[b]].levels for b, lvl in levels.items()):
+        if len(levels) == 6 and all(lvl in levels_of(blocks[b]) for b, lvl in levels.items()):
             break
     else:
         raise RuntimeError(f"{s.cohort}: no valid IB combination")

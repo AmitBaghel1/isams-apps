@@ -25,7 +25,7 @@ ROWS = [
     ["R-222", "G08/08MathsP/08P/AAA", "G08/08FLSpaQ/08Q/DDD"],
     ["R-333", "G09/09CoBioS/09MG1/EEE", "G09/09CoSkillQ/09MG1/FFF", "G09/09PEMG1/09MG1/GGG"],
     ["R-444", "G09/09PhysX/09MG1/EEE", "G09/09FPWBE1/09BE1/HHH"],
-    ["R-555", "G11/11HHistP/G11/III", "G11/11SJpnAbP/G11/JJJ", "G11/11HEngQ/G11/KKK"],
+    ["R-555", "G11/11HHistP/G11/III", "G11/11SLatinP/G11/JJJ", "G11/11HEngQ/G11/KKK"],
     ["R-666", "G11/11HHistP/G11/LLL"],
 ]
 
@@ -88,7 +88,7 @@ def test_grade_7_mirrors_grade_8(tmp_path):
 
 def test_report_lists_guesses_unmapped_support_and_shared_sets(tmp_path):
     report = build(tmp_path).report
-    assert report["unmapped"] == {"11SJpnAb": 1}  # no Japanese ab initio in the curriculum
+    assert report["unmapped"] == {"11SLatin": 1}  # no Latin in the curriculum
     assert report["support"] == {"09CoSkill": 1}
     assert "11HEng" in report["guessed"]
     assert report["sets_with_several_teachers"] == 1  # 11HHistP: III and LLL
@@ -162,3 +162,22 @@ def test_realistic_school_keeps_students_synthetic(tmp_path):
     g7 = {s[0] for s in t["students"] if s[2] == 7}
     assert {e[1] for e in t["enrolments"] if e[0] in g7} == {"07MathsP"}
     assert report["g7_enrolments_without_a_real_set"] == 3  # 07L2ChiP, 07RegXY1, 07FLSpaQ
+
+
+def test_courses_added_on_5_dec_map_real_codes():
+    """Owner approved, 5 Dec 2026: these real sets were on the placeholder course."""
+    from seed.import_real import course_for
+
+    expected = {
+        "11SEnLLP": "IB-ENGLL-SL",
+        "12SJpnAbP": "IB-JPNAI-SL",
+        "11SGermP": "IB-GERB-SL",
+        "07L1GerU": "G78-GER-L1",
+        "07L1IndU": "G78-INM-L1",
+        "10L1IndR": "IG-INM-L1",
+        "10L1VietR": "IG-VIE-L1",
+        "10FCEAP": "FC-EAL",
+    }
+    assert {code: course_for(code, COURSES)[0] for code in expected} == expected
+    assert COURSES["FC-EAL"].lessons == 8
+    assert COURSES["IB-ENGLL-SL"].lessons == 5

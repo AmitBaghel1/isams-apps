@@ -13,12 +13,13 @@ offered:
   Chinese: [L1, L2, FL]
   Spanish: [FL]
   Hindi: [L2]
-  Indonesian/Malay: [L2]
+  Indonesian/Malay: [L1, L2]
   Tamil: [L2]
   French: [L1, FL]
-  German: [FL]
+  German: [L1, FL]
   Japanese: [L1, FL]
   Korean: [L1]
+  Vietnamese: [L1]
 
 # Approved Mother Tongue Languages. Singapore Citizens and PRs must take one of these,
 # or an approved MTL-in-lieu (rule LANG_MTL_SCPR).

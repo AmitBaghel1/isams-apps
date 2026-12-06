@@ -52,7 +52,7 @@ IB = {
     "JpnB": "JPNB", "Maths": "MAA", "MathAI": "MAI", "Music": "MUS", "Phys": "PHY",
     "Psych": "PSY", "SEHS": "SEHS", "SpaB": "SPAB", "Thtre": "THE", "FreB": "FREB",
     "FreLL": "FRELL", "HindiB": "HINB", "IndLit": "INDLIT", "JpnLL": "JPNLL", "KorB": "KORB",
-    "MalayB": "MALB", "SpaAb": "SPAAI", "JpnAb": "JPNAI", "VietLit": "VIELIT",
+    "MalayB": "MALB", "SpaAb": "SPAAI", "JpnAb": "JPNAI", "VietLit": "VIELIT", "Germ": "GERB",
 }  # fmt: skip
 # Owner, 5 Dec 2026: "use your guesses"; each is listed in the report as guessed.
 GUESSED = {
@@ -63,7 +63,7 @@ GUESSED = {
 FC = {
     "Maths": "MAT", "Bio": "SCI", "Chem": "SCI", "Phys": "SCI", "Eng": "ENG", "Global": "GP",
     "Hist": "HIS", "Drama": "DRA", "Art": "ART", "DTech": "DT", "Music": "MUS", "FPW": "WRE",
-    "PE": "PE", "CompSci": "CS",
+    "PE": "PE", "CompSci": "CS", "EA": "EAL",
 }  # fmt: skip
 # Not in the curriculum: unexamined support courses; lesson counts come from the timetable.
 SUPPORT = {"CoSkill": "IG-COSKILL", "LCSStudy": "IG-LCSSTUDY"}
@@ -71,7 +71,8 @@ SUPPORT = {"CoSkill": "IG-COSKILL", "LCSStudy": "IG-LCSSTUDY"}
 # placeholder, so rooms, teachers and students stay busy when they really are.
 OTHER = "OTHER"
 LANG = {
-    "Chi": "CHI", "Fre": "FRE", "Germ": "GER", "Jpn": "JPN", "Jap": "JPN", "Spa": "SPA",
+    "Chi": "CHI", "Fre": "FRE", "Germ": "GER", "Ger": "GER", "Ind": "INM", "Viet": "VIE",
+    "Jpn": "JPN", "Jap": "JPN", "Spa": "SPA",
     "Hindi": "HIN", "InMy": "INM", "Tamil": "TAM", "Kor": "KOR",
 }  # fmt: skip
 MTL_LANGUAGES = {
